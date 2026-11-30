@@ -52,7 +52,7 @@ final class PlanDiagnostics {
                 state.usesFp16KeyValueCache() ? "FP16" : "FP32",
                 kernels,
                 attention,
-                cuda && TornadoVMMasterPlan.CUDA_GRAPHS,
+                (cuda || backendName.equals("HIP")) && TornadoVMMasterPlan.CUDA_GRAPHS,
                 cuda,
                 nativeLibraries);
     }
