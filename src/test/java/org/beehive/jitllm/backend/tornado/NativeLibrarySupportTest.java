@@ -359,4 +359,51 @@ public class NativeLibrarySupportTest {
         assertTrue(message, message.contains("llama / F16 / STANDARD on cuda"));
         assertTrue(message, message.contains("Drop --with-native-libraries"));
     }
+
+    // ── HIP: the same library tasks on hipBLAS and MIOpen ─────────────────────
+
+    @Test
+    public void hipAdmitsWhatCudaAdmitsOnTensorCores() {
+        assertEquals(
+                Optional.empty(),
+                check(
+                        "qwen3",
+                        DataType.F16,
+                        ExecutionMode.BATCH_PREFILL_DECODE,
+                        BackendId.HIP,
+                        true));
+        assertTrue(
+                "the native path needs a tensor-core device",
+                check(
+                                "qwen3",
+                                DataType.F16,
+                                ExecutionMode.BATCH_PREFILL_DECODE,
+                                BackendId.HIP,
+                                false)
+                        .isPresent());
+        for (String family :
+                new String[] {
+                    "llama",
+                    "qwen2",
+                    "qwen3",
+                    "qwen35",
+                    "gemma4",
+                    "granite",
+                    "mistral",
+                    "phi3",
+                    "devstral",
+                    "deepseek-r1-distill-qwen",
+                    "lfm2moe"
+                }) {
+            var provider =
+                    org.beehive.jitllm.backend.tornado.plan.TornadoPlanRegistry.provider(family);
+            if (provider.isEmpty()) {
+                continue;
+            }
+            assertEquals(
+                    family,
+                    provider.get().nativeLibraryWeights(BackendId.CUDA),
+                    provider.get().nativeLibraryWeights(BackendId.HIP));
+        }
+    }
 }

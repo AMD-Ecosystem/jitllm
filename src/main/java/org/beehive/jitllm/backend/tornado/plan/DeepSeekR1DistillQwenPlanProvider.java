@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
+import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.lowering.TornadoSupportSets;
 import org.beehive.jitllm.backend.tornado.memory.BatchPrefillWorkspace;
 import org.beehive.jitllm.backend.tornado.ops.nativelib.apple.MlxPrefill;
@@ -92,7 +93,7 @@ public final class DeepSeekR1DistillQwenPlanProvider implements TornadoPlanProvi
             // Batched prefill attention and projections on Apple MLX (MlxPrefill).
             return Set.of(DataType.F16, DataType.Q8_0);
         }
-        return BackendId.CUDA.equals(backend)
+        return TornadoDevices.vendorLibraryBackend(backend)
                 ? TornadoSupportSets.F16_AND_NATIVE_QUANTIZED
                 : Set.of();
     }

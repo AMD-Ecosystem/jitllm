@@ -20,15 +20,19 @@ package org.beehive.jitllm.backend.tornado.ops.nativelib.nvidia;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import org.beehive.jitllm.backend.tornado.TensorCoreSupport;
+import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.ops.Target;
 import org.beehive.jitllm.backend.tornado.ops.nativelib.LibraryProbe;
+import org.beehive.jitllm.runtime.backend.BackendId;
 import org.beehive.jitllm.runtime.policy.ExecutionPolicy;
 import uk.ac.manchester.tornado.api.common.LibraryTaskDescriptor;
 import uk.ac.manchester.tornado.api.runtime.TornadoRuntimeProvider;
 import uk.ac.manchester.tornado.api.types.arrays.HalfFloatArray;
 import uk.ac.manchester.tornado.cublas.provider.CuBlasLibraryProvider;
+import uk.ac.manchester.tornado.cublas.provider.HipBlasLibraryProvider;
 import uk.ac.manchester.tornado.cudnn.CuDnn;
 import uk.ac.manchester.tornado.cudnn.provider.CuDnnLibraryProvider;
+import uk.ac.manchester.tornado.cudnn.provider.MIOpenLibraryProvider;
 import uk.ac.manchester.tornado.runtime.common.TornadoXPUDevice;
 import uk.ac.manchester.tornado.runtime.library.LibraryRegistry;
 import uk.ac.manchester.tornado.runtime.library.spi.LibraryContext;
@@ -37,6 +41,9 @@ import uk.ac.manchester.tornado.runtime.library.spi.TornadoLibraryProvider;
 /**
  * Whether this host can run the batched prefill pass on the vendor libraries, and the one place
  * that decides it.
+ *
+ * <p>On the HIP backend the same TornadoVM library tasks run on hipBLAS and on MIOpen with
+ * Composable Kernel attention, so "cuBLAS" and "cuDNN" below stand for those there.
  *
  * <p>Two separate questions, because they are answered by two different libraries and either can be
  * absent on its own:
@@ -115,9 +122,24 @@ public final class NativePrefillSupport {
         return previous;
     }
 
-    /** Whether cuBLAS can be reached from this process at all. */
+    /** Whether cuBLAS (hipBLAS on HIP) can be reached from this process at all. */
     public static boolean cublasAvailable() {
         return Probe.CUBLAS;
+    }
+
+    /** Whether this process runs on the HIP backend, where the libraries are AMD's. */
+    public static boolean hip() {
+        return BackendId.HIP.equals(TornadoDevices.current().backend());
+    }
+
+    /** The BLAS library the native projections run on: cuBLAS, or hipBLAS on HIP. */
+    public static String blasLibrary() {
+        return hip() ? "hipBLAS" : "cuBLAS";
+    }
+
+    /** The library the fused attention runs on: cuDNN, or MIOpen on HIP. */
+    public static String attentionLibrary() {
+        return hip() ? "MIOpen" : "cuDNN";
     }
 
     /** The cuBLAS the TornadoVM binding, and the cuDNN builds it pairs with, load. */
@@ -253,7 +275,7 @@ public final class NativePrefillSupport {
                         BLACKWELL_CUBLAS % 100));
     }
 
-    /** Whether cuDNN can be reached from this process at all. */
+    /** Whether cuDNN (MIOpen on HIP) can be reached from this process at all. */
     public static boolean cudnnAvailable() {
         return Probe.CUDNN;
     }
@@ -369,24 +391,33 @@ public final class NativePrefillSupport {
      */
     public static String describe(
             ExecutionPolicy policy, boolean fp16KeyValueCache, SdpaShape shape) {
+        String blas = blasLibrary();
+        String attention = attentionLibrary();
         if (!policy.nativeLibraries()) {
-            return "off (JIT kernels; --with-native-libraries to try cuBLAS/cuDNN)";
+            return "off (JIT kernels; --with-native-libraries to try "
+                    + blas
+                    + "/"
+                    + attention
+                    + ")";
         }
         if (!TensorCoreSupport.isTensorCoreCapableBackend()) {
             return "off (no tensor-core backend)";
         }
         if (!Probe.CUBLAS) {
-            return "off (cuBLAS not reachable)";
+            return "off (" + blas + " not reachable)";
         }
         if (!fp16KeyValueCache) {
-            return "cuBLAS projections; JIT attention (FP32 key/value cache)";
+            return blas + " projections; JIT attention (FP32 key/value cache)";
         }
         if (!Probe.CUDNN) {
-            return "cuBLAS projections; JIT attention (cuDNN not reachable)";
+            return blas + " projections; JIT attention (" + attention + " not reachable)";
         }
         return nativeAttention(policy, shape)
-                ? "cuBLAS projections + cuDNN first-chunk attention"
-                : "cuBLAS projections; JIT attention (cuDNN fused SDPA unusable at "
+                ? blas + " projections + " + attention + " first-chunk attention"
+                : blas
+                        + " projections; JIT attention ("
+                        + attention
+                        + " fused SDPA unusable at "
                         + shape.heads()
                         + " heads x "
                         + shape.seqQ()
@@ -402,15 +433,23 @@ public final class NativePrefillSupport {
      */
     private static final class Probe {
 
-        /** cuBLAS answers for itself: the provider dlopens the library and reports the result. */
+        /**
+         * cuBLAS answers for itself: the provider dlopens the library and reports the result. On
+         * HIP the provider TornadoVM runs the same task on, hipBLAS's, answers instead.
+         */
         private static final boolean CUBLAS =
-                LibraryProbe.loads(CuBlasLibraryProvider::isAvailable);
+                hip()
+                        ? LibraryProbe.loads(HipBlasLibraryProvider::isAvailable)
+                        : LibraryProbe.loads(CuBlasLibraryProvider::isAvailable);
 
         /**
          * Whether cuDNN itself is reachable. Necessary and <b>not</b> sufficient for the fused
          * attention, which additionally needs a shim that may be absent, stubbed or unusable for
          * the shape — see {@link #nativeAttention(SdpaShape)}.
          */
-        private static final boolean CUDNN = LibraryProbe.loads(CuDnnLibraryProvider::isAvailable);
+        private static final boolean CUDNN =
+                hip()
+                        ? LibraryProbe.loads(MIOpenLibraryProvider::isAvailable)
+                        : LibraryProbe.loads(CuDnnLibraryProvider::isAvailable);
     }
 }

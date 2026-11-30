@@ -25,6 +25,7 @@ import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
 import org.beehive.jitllm.backend.tornado.TensorCoreSupport;
+import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.layers.BatchDecodeLayers;
 import org.beehive.jitllm.backend.tornado.layers.type.fp16.decode.LlamaFP16LayersBatchDecodeMMA;
 import org.beehive.jitllm.backend.tornado.lowering.TornadoSupportSets;
@@ -244,7 +245,7 @@ public final class LlamaPlanProvider implements TornadoPlanProvider {
             // Batched prefill attention and projections on Apple MLX (MlxPrefill).
             return Set.of(DataType.F16, DataType.Q8_0, DataType.Q4_0);
         }
-        return BackendId.CUDA.equals(backend)
+        return TornadoDevices.vendorLibraryBackend(backend)
                 ? TornadoSupportSets.F16_AND_NATIVE_QUANTIZED
                 : Set.of();
     }

@@ -24,6 +24,7 @@ import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
 import org.beehive.jitllm.backend.tornado.TensorCoreSupport;
+import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.layers.BatchDecodeLayers;
 import org.beehive.jitllm.backend.tornado.layers.type.fp16.decode.Qwen3FP16LayersBatchDecodeMMA;
 import org.beehive.jitllm.backend.tornado.lowering.TornadoSupportSets;
@@ -136,7 +137,7 @@ public final class Qwen3PlanProvider implements TornadoPlanProvider {
         // Every quantized type through cuBLAS over the same FP16-decoded weights; on MLX only
         // Q8_0 until part 5 (decision 2), so a Metal session with any other file runs the JIT
         // kernels.
-        return BackendId.CUDA.equals(backend)
+        return TornadoDevices.vendorLibraryBackend(backend)
                 ? TornadoSupportSets.F16_AND_NATIVE_QUANTIZED
                 : Set.of();
     }

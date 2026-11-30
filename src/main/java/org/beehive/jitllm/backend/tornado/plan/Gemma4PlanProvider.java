@@ -20,6 +20,7 @@ package org.beehive.jitllm.backend.tornado.plan;
 import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
+import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.layers.Gemma4BatchPrefillLayers;
 import org.beehive.jitllm.backend.tornado.lowering.TornadoSupportSets;
 import org.beehive.jitllm.backend.tornado.memory.BatchPrefillWorkspace;
@@ -191,7 +192,9 @@ public final class Gemma4PlanProvider implements TornadoPlanProvider {
         if (BackendId.METAL.equals(backend)) {
             return Set.of(DataType.Q8_0);
         }
-        return BackendId.CUDA.equals(backend) ? TornadoSupportSets.NATIVE_QUANTIZED : Set.of();
+        return TornadoDevices.vendorLibraryBackend(backend)
+                ? TornadoSupportSets.NATIVE_QUANTIZED
+                : Set.of();
     }
 
     /** The MLX projections' FP16 copies (or affine repack) and staging, on Metal. */
