@@ -197,4 +197,99 @@ public class TornadoDevicesTest {
             assertEquals("none", device.capabilities().fingerprint());
         }
     }
+
+    /**
+     * HIP grants the warp-level families everywhere and the matrix-core families exactly on the
+     * architectures TornadoVM lowers the MMA intrinsics for; an unknown architecture (including one
+     * that could not be read) gets no matrix-core grant.
+     */
+    @Test
+    public void hipMatrixCoreGrantsFollowTheArchitecture() {
+        var hip = uk.ac.manchester.tornado.api.enums.TornadoVMBackendType.HIP;
+        String info = "Device version : HIP 9.4";
+        for (String gfx :
+                new String[] {
+                    "gfx908", "gfx90a", "gfx940", "gfx941", "gfx942", "gfx950", "gfx1100",
+                    "gfx1101", "gfx1102", "gfx1150", "gfx1151", "gfx1200", "gfx1201", "gfx1250",
+                    "gfx942:sramecc+:xnack-"
+                }) {
+            var caps = TornadoDevices.capabilitiesOf(hip, "AMD HIP", info, gfx);
+            assertTrue(gfx, caps.supports(DeviceCapability.TENSOR_CORE_MMA));
+            assertTrue(gfx, caps.supports(DeviceCapability.INT8_TENSOR_CORE_MMA));
+        }
+        for (String gfx : new String[] {"gfx906", "gfx900", "gfx1030", "gfx1036", "gfx000", ""}) {
+            var caps = TornadoDevices.capabilitiesOf(hip, "AMD HIP", info, gfx);
+            assertFalse(gfx, caps.supports(DeviceCapability.TENSOR_CORE_MMA));
+            assertFalse(gfx, caps.supports(DeviceCapability.INT8_TENSOR_CORE_MMA));
+            assertTrue(gfx, caps.supports(DeviceCapability.SHUFFLE_REDUCED_FP16_GEMV));
+            assertTrue(gfx, caps.supports(DeviceCapability.PACKED_INTEGER_DOT));
+            assertTrue(gfx, caps.supports(DeviceCapability.SINGLE_PASS_RMS));
+            assertTrue(gfx, caps.supports(DeviceCapability.SPLIT_KV_ATTENTION));
+            assertTrue(gfx, caps.supports(DeviceCapability.PACKED_HALF2_MATH));
+            assertFalse(gfx, caps.supports(DeviceCapability.WARP_SHUFFLE));
+            assertFalse(gfx, caps.supports(DeviceCapability.SUBGROUP_SHUFFLE_32));
+        }
+        assertFalse(
+                "the three-argument form knows no architecture",
+                TornadoDevices.capabilitiesOf(hip, "AMD HIP", info)
+                        .supports(DeviceCapability.TENSOR_CORE_MMA));
+        assertFalse(TornadoDevices.hipMatrixCores(null));
+    }
+
+    /** An object that is not a TornadoVM HIP device has no architecture to read. */
+    @Test
+    public void theHipArchitectureOfAnythingElseIsUnknown() {
+        assertEquals("", TornadoDevices.hipArchitecture(null));
+        assertEquals("", TornadoDevices.hipArchitecture("gfx942"));
+        assertEquals("", TornadoDevices.hipArchitecture(new Object()));
+    }
+
+    /** The CUDA grants are what they were before HIP was added. */
+    @Test
+    public void cudaGrantsAreUnchanged() {
+        var cuda = uk.ac.manchester.tornado.api.enums.TornadoVMBackendType.CUDA;
+        var base =
+                java.util.Set.of(
+                        DeviceCapability.SHUFFLE_REDUCED_FP16_GEMV,
+                        DeviceCapability.SPLIT_KV_ATTENTION,
+                        DeviceCapability.SINGLE_PASS_RMS,
+                        DeviceCapability.PACKED_HALF2_MATH);
+        var pascal = new java.util.HashSet<>(base);
+        pascal.add(DeviceCapability.PACKED_INTEGER_DOT);
+        var ampere = new java.util.HashSet<>(pascal);
+        ampere.add(DeviceCapability.TENSOR_CORE_MMA);
+        ampere.add(DeviceCapability.INT8_TENSOR_CORE_MMA);
+        assertEquals(base, caps(cuda, "Device version : CUDA 5.2"));
+        assertEquals(pascal, caps(cuda, "Device version : CUDA 6.1"));
+        assertEquals(ampere, caps(cuda, "Device version : CUDA 8.0"));
+        assertEquals(ampere, caps(cuda, "Device version : CUDA 9.0"));
+        assertEquals(ampere, caps(cuda, "Device version : CUDA 10.0"));
+    }
+
+    private static java.util.Set<DeviceCapability> caps(
+            uk.ac.manchester.tornado.api.enums.TornadoVMBackendType type, String info) {
+        return TornadoDevices.capabilitiesOf(type, "NVIDIA CUDA", info).asSet();
+    }
+
+    /** The warp-shuffle and vendor-library families run on CUDA and HIP, nowhere else. */
+    @Test
+    public void warpAndVendorLibraryBackendsAreCudaAndHip() {
+        for (var backend :
+                new org.beehive.jitllm.runtime.backend.BackendId[] {
+                    org.beehive.jitllm.runtime.backend.BackendId.CUDA,
+                    org.beehive.jitllm.runtime.backend.BackendId.HIP
+                }) {
+            assertTrue(TornadoDevices.warpShuffleBackend(backend));
+            assertTrue(TornadoDevices.vendorLibraryBackend(backend));
+        }
+        for (var backend :
+                new org.beehive.jitllm.runtime.backend.BackendId[] {
+                    org.beehive.jitllm.runtime.backend.BackendId.OPENCL,
+                    org.beehive.jitllm.runtime.backend.BackendId.METAL,
+                    org.beehive.jitllm.runtime.backend.BackendId.CPU
+                }) {
+            assertFalse(TornadoDevices.warpShuffleBackend(backend));
+            assertFalse(TornadoDevices.vendorLibraryBackend(backend));
+        }
+    }
 }

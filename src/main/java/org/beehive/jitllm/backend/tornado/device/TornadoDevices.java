@@ -107,6 +107,7 @@ public final class TornadoDevices {
     private static Device describe(TornadoVMBackendType type, TornadoDevice device) {
         String platformName = device.getPlatformName();
         String deviceInfo = "";
+        String architecture = "";
         long maxWorkGroup = 0L;
         int computeUnits = 0;
         long localMemory = 0L;
@@ -115,6 +116,9 @@ public final class TornadoDevices {
             maxWorkGroup = maxWorkGroupOf(device.getPhysicalDevice());
             computeUnits = device.getPhysicalDevice().getDeviceMaxComputeUnits();
             localMemory = Math.max(0L, device.getPhysicalDevice().getDeviceLocalMemorySize());
+            if (type == TornadoVMBackendType.HIP) {
+                architecture = hipArchitecture(device.getPhysicalDevice());
+            }
         } catch (RuntimeException | LinkageError e) {
             // A device that cannot describe itself gets no architecture-gated grants, no known
             // workgroup or local-memory limit and no compute-unit count.
@@ -122,7 +126,7 @@ public final class TornadoDevices {
         return new ResolvedDevice(
                 DeviceId.of(backendId(type), platformName),
                 platformName,
-                capabilitiesOf(type, platformName, deviceInfo),
+                capabilitiesOf(type, platformName, deviceInfo, architecture),
                 TornadoNativeArray.ARRAY_HEADER,
                 maxWorkGroup,
                 computeUnits,
@@ -157,6 +161,7 @@ public final class TornadoDevices {
         return switch (type) {
             case OPENCL -> BackendId.OPENCL;
             case METAL -> BackendId.METAL;
+            case HIP -> BackendId.HIP;
             default -> BackendId.of(type.name());
         };
     }
@@ -175,20 +180,22 @@ public final class TornadoDevices {
      *       rather than by accident. The OpenCL backend is a separate matter: it compiles {@code
      *       KernelContext.simdShuffleDown} and computes the wrong answer, so it must never have
      *       this capability regardless of speed.
-     *   <li><b>tensor-core MMA</b> — CUDA only; TornadoVM lowers the MMA intrinsics nowhere else.
+     *   <li><b>tensor-core MMA</b> — CUDA, and HIP on the AMD GPUs whose matrix cores TornadoVM
+     *       lowers the MMA intrinsics to ({@link #hipMatrixCores}).
      *   <li><b>packed integer dot</b> — CUDA, where the {@code dp4a} path was measured <i>and</i>
      *       where the warp shuffle the packed kernels reduce with is correct. The instruction is
      *       lowered on the other backends as well and its Java body is correct everywhere, so that
      *       half withholds a preference rather than a result; the reduction half does not, and is
-     *       why this must never be granted on OpenCL.
+     *       why this must never be granted on OpenCL. Also HIP, where both halves hold too.
      *   <li><b>split-KV attention</b> — everywhere. Metal used to be left out because the 64-thread
      *       kernel needs about 33 KB of threadgroup memory and Apple GPUs allow 32 KB, so Metal
      *       refused to build its pipeline; {@code SplitKvAttentionPolicy} now picks the 32-thread
      *       kernel on such devices.
-     *   <li><b>single-pass RMS</b> — the device half of the scheduler type: an NVIDIA platform.
-     *       Elsewhere lowering emits an extra {@code *_rms_finalize} task per block. The model half
-     *       of that decision is not a device fact and stays in {@code SchedulerDetectionService}.
-     *   <li><b>shuffle-reduced FP16 GEMV</b> — CUDA, where the 32-lane butterfly is lowered
+     *   <li><b>single-pass RMS</b> — the device half of the scheduler type: an NVIDIA platform, or
+     *       HIP. Elsewhere lowering emits an extra {@code *_rms_finalize} task per block. The model
+     *       half of that decision is not a device fact and stays in {@code
+     *       SchedulerDetectionService}.
+     *   <li><b>shuffle-reduced FP16 GEMV</b> — CUDA and HIP, where the 32-lane butterfly is lowered
      *       correctly and checked by the per-family CPU-parity gates. A correctness grant; the
      *       preference that reads it is {@code Fp16GemvReductionPolicy}.
      *   <li><b>32-wide subgroup shuffle</b> — Metal only, and deliberately not the same grant as
@@ -199,6 +206,25 @@ public final class TornadoDevices {
      */
     static DeviceCapabilities capabilitiesOf(
             TornadoVMBackendType type, String platformName, String deviceInfo) {
+        return capabilitiesOf(type, platformName, deviceInfo, "");
+    }
+
+    /**
+     * {@link #capabilitiesOf(TornadoVMBackendType, String, String)} with the AMD GPU architecture
+     * ({@code gfx942}) a HIP device reports, or an empty string when it is not known.
+     *
+     * <p>On HIP every warp-level family is granted: TornadoVM lowers {@code simdShuffleDown} and
+     * the other 32-lane warp operations on both wavefront sizes (two 32-lane halves of a 64-wide
+     * wavefront on CDNA), and {@code dp4a} to the packed dot-product instruction, and the
+     * CPU-parity gates check each family there. The matrix-core families are granted by
+     * architecture only, because a kernel with MMA intrinsics fails to compile on a GPU without
+     * matrix cores.
+     */
+    static DeviceCapabilities capabilitiesOf(
+            TornadoVMBackendType type,
+            String platformName,
+            String deviceInfo,
+            String architecture) {
         Set<DeviceCapability> capabilities = new HashSet<>();
         String name = platformName.toLowerCase(Locale.ROOT);
         if (type == TornadoVMBackendType.CUDA) {
@@ -228,6 +254,17 @@ public final class TornadoDevices {
                 capabilities.add(DeviceCapability.PACKED_INTEGER_DOT);
             }
         }
+        if (type == TornadoVMBackendType.HIP) {
+            if (hipMatrixCores(architecture)) {
+                capabilities.add(DeviceCapability.TENSOR_CORE_MMA);
+                capabilities.add(DeviceCapability.INT8_TENSOR_CORE_MMA);
+            }
+            capabilities.add(DeviceCapability.SHUFFLE_REDUCED_FP16_GEMV);
+            capabilities.add(DeviceCapability.PACKED_INTEGER_DOT);
+            // The single-pass RMS reduction, and the decode layers that come with it, reduce with
+            // the same warp shuffles.
+            capabilities.add(DeviceCapability.SINGLE_PASS_RMS);
+        }
         capabilities.add(DeviceCapability.SPLIT_KV_ATTENTION);
         if (name.contains("nvidia") || name.contains("cuda")) {
             capabilities.add(DeviceCapability.SINGLE_PASS_RMS);
@@ -244,6 +281,77 @@ public final class TornadoDevices {
         }
         return DeviceCapabilities.of(capabilities);
     }
+
+    /**
+     * Whether {@code backend}'s warp-shuffle kernel families (the decode, split-KV and expert
+     * kernels written for CUDA's 32-lane warps) are verified there: CUDA, and HIP, where TornadoVM
+     * gives the same 32-lane warp semantics on both wavefront sizes. Never OpenCL, which
+     * miscompiles the shuffle.
+     */
+    public static boolean warpShuffleBackend(BackendId backend) {
+        return BackendId.CUDA.equals(backend) || BackendId.HIP.equals(backend);
+    }
+
+    /**
+     * Whether {@code backend} reaches TornadoVM's vendor BLAS and attention libraries ({@code
+     * tornado.cublas}, {@code tornado.cudnn}): cuBLAS and cuDNN on CUDA, hipBLAS, hipBLASLt and
+     * MIOpen on HIP.
+     */
+    public static boolean vendorLibraryBackend(BackendId backend) {
+        return BackendId.CUDA.equals(backend) || BackendId.HIP.equals(backend);
+    }
+
+    /**
+     * Whether TornadoVM lowers the MMA intrinsics on this AMD GPU architecture: MFMA on gfx908,
+     * gfx90a, gfx940, gfx941, gfx942 and gfx950, WMMA on gfx11, gfx1200, gfx1201 and gfx1250. The
+     * list is the one TornadoVM's HIP compiler routes the intrinsics by; any other architecture,
+     * and an unknown one, runs the scalar kernels. Package-private for the unit test.
+     */
+    static boolean hipMatrixCores(String architecture) {
+        if (architecture == null) {
+            return false;
+        }
+        String gfx = architecture.trim().toLowerCase(Locale.ROOT);
+        int features = gfx.indexOf(':');
+        if (features >= 0) {
+            gfx = gfx.substring(0, features);
+        }
+        return switch (gfx) {
+            case "gfx908", "gfx90a", "gfx940", "gfx941", "gfx942", "gfx950" -> true;
+            case "gfx1200", "gfx1201", "gfx1250" -> true;
+            default -> gfx.matches("gfx11[0-9a-f]{2}");
+        };
+    }
+
+    /**
+     * The AMD GPU architecture a TornadoVM HIP device compiles for ({@code gfx942}), or an empty
+     * string when it cannot be read.
+     *
+     * <p>Read by reflection through the HIP driver's public {@code HIPTargetDevice} interface,
+     * because a TornadoVM SDK built without the HIP backend does not ship that module, so it cannot
+     * be a compile-time dependency. Every failure reads as an unknown architecture, which grants no
+     * architecture-gated capability.
+     */
+    static String hipArchitecture(Object physicalDevice) {
+        if (physicalDevice == null) {
+            return "";
+        }
+        try {
+            Class<?> hipDevice =
+                    Class.forName(
+                            HIP_TARGET_DEVICE, false, physicalDevice.getClass().getClassLoader());
+            if (!hipDevice.isInstance(physicalDevice)) {
+                return "";
+            }
+            Object architecture = hipDevice.getMethod("getArchitecture").invoke(physicalDevice);
+            return architecture instanceof String s ? s : "";
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            return "";
+        }
+    }
+
+    private static final String HIP_TARGET_DEVICE =
+            "uk.ac.manchester.tornado.drivers.hip.HIPTargetDevice";
 
     /**
      * The target device's CUDA compute capability as major*10+minor, or -1 when the target is not a

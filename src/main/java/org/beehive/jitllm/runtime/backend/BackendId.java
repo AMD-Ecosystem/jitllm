@@ -49,6 +49,9 @@ public final class BackendId {
     /** TornadoVM's CUDA backend. */
     public static final BackendId CUDA = of("cuda");
 
+    /** TornadoVM's HIP backend: AMD GPUs. */
+    public static final BackendId HIP = of("hip");
+
     /** TornadoVM's Metal backend. */
     public static final BackendId METAL = of("metal");
 

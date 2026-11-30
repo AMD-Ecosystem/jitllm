@@ -22,8 +22,8 @@ import org.beehive.jitllm.runtime.backend.DeviceCapability;
 
 /**
  * Whether the active device can execute the tensor-core (MMA) batch-prefill kernels. TornadoVM
- * lowers the MMA intrinsics ({@code mmaLoadA/B}, {@code mma}, {@code mmaStore}) only on the NVIDIA
- * CUDA backend.
+ * lowers the MMA intrinsics ({@code mmaLoadA/B}, {@code mma}, {@code mmaStore}) on the CUDA backend
+ * and, on AMD GPUs with matrix cores, on the HIP backend.
  */
 public final class TensorCoreSupport {
 
