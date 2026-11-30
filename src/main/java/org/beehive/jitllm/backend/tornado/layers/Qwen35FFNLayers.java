@@ -1067,10 +1067,10 @@ public class Qwen35FFNLayers
      * score a shuffle-down sum. The launch is one warp per (head, split): {@code SPLIT_KV_LOCAL}
      * lanes, and the kernel is written for a 256-wide head ({@code SPLIT_KV_MAX_HEAD}).
      *
-     * <p>Restricted to <b>CUDA</b>, whose warp shuffles are the verified ones and where this was
-     * measured. FP16 key/value storage is an option rather than a backend property, so the
-     * capability alone would have admitted OpenCL, where nothing has run. CUDA's FP32 key/value
-     * path keeps the kernel it has.
+     * <p>Restricted to <b>CUDA</b> and <b>HIP</b>, whose warp shuffles are the verified ones and
+     * where this was measured. FP16 key/value storage is an option rather than a backend property,
+     * so the capability alone would have admitted OpenCL, where nothing has run. CUDA's FP32
+     * key/value path keeps the kernel it has.
      *
      * <p>On <b>Metal</b> ({@link #laneHead256Attention}) both caches take the lane-cooperative
      * 256-wide kernels, several warps per (head, split), with {@code
@@ -1086,7 +1086,7 @@ public class Qwen35FFNLayers
         boolean eligible =
                 fp16Kv()
                         && config.headSize() == SPLIT_KV_MAX_HEAD
-                        && BackendId.CUDA.equals(device.backend())
+                        && TornadoDevices.warpShuffleBackend(device.backend())
                         && device.capabilities().supports(DeviceCapability.SPLIT_KV_ATTENTION);
         return eligible ? Qwen35Configuration.DECODE_ATTENTION_SPLITS : 1;
     }

@@ -135,7 +135,7 @@ public class Lfm2Layers
                         MATVEC_LOCAL,
                         0,
                         shuffle32(),
-                        TornadoDevices.current().backend().equals(BackendId.CUDA));
+                        TornadoDevices.warpShuffleBackend(TornadoDevices.current().backend()));
         setupFFNLayers();
     }
 
@@ -858,15 +858,17 @@ public class Lfm2Layers
 
     /**
      * Whether the 32-lane shuffle reductions the SIMD-group kernels end with are verified on this
-     * device: Metal's grant, and CUDA's warp shuffle, which the packed kernels already reduce with.
-     * Not OpenCL, whose backend miscompiles the shuffle.
+     * device: Metal's grant, and CUDA's and HIP's warp shuffle, which the packed kernels already
+     * reduce with. Not OpenCL, whose backend miscompiles the shuffle.
      */
     /**
      * Whether the F32 router runs four warps per row ({@code Lfm2Kernels.routerLogitsWarps}): on
-     * CUDA, where the workgroup-per-row kernel leaves most lanes waiting on its reduction tree.
+     * CUDA and HIP, where the workgroup-per-row kernel leaves most lanes waiting on its reduction
+     * tree.
      */
     private boolean warpRouter() {
-        return TornadoDevices.current().backend().equals(BackendId.CUDA) && config.dim() % 128 == 0;
+        return TornadoDevices.warpShuffleBackend(TornadoDevices.current().backend())
+                && config.dim() % 128 == 0;
     }
 
     /**
@@ -885,16 +887,16 @@ public class Lfm2Layers
 
     /**
      * Whether Q5_K gate/up and Q6_K down take {@code expertGateUpSiLUQ5_KSimdgroup} and {@code
-     * expertDownResidualQ6_KWarpPerSlot}: on CUDA. Metal keeps the {@code Simd32} kernels.
+     * expertDownResidualQ6_KWarpPerSlot}: on CUDA and HIP. Metal keeps the {@code Simd32} kernels.
      */
     public static boolean warpExperts() {
-        return TornadoDevices.current().backend().equals(BackendId.CUDA);
+        return TornadoDevices.warpShuffleBackend(TornadoDevices.current().backend());
     }
 
     /**
      * Whether layer {@code layerIndex}'s expert gate/up also selects the experts ({@code
      * expertGateUpSiLUQ4_KSimdgroupSelect}, {@code expertGateUpSiLUQ5_KSimdgroupSelect}), one
-     * dispatch fewer: on CUDA, for warp Q4_K and Q5_K gate/up and at most {@code
+     * dispatch fewer: on CUDA and HIP, for warp Q4_K and Q5_K gate/up and at most {@code
      * Lfm2Kernels.REGISTER_EXPERTS} experts.
      */
     private boolean selectGateUp(int layerIndex) {
@@ -910,7 +912,7 @@ public class Lfm2Layers
 
     public static boolean shuffle32() {
         return SchedulerDetectionService.isSubgroupShuffle32Supported()
-                || TornadoDevices.current().backend().equals(BackendId.CUDA);
+                || TornadoDevices.warpShuffleBackend(TornadoDevices.current().backend());
     }
 
     /** The selected experts' gate/up with SwiGLU, one workgroup per (slot, row). */

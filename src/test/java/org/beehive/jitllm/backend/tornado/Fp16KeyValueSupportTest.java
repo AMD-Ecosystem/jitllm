@@ -407,4 +407,22 @@ public class Fp16KeyValueSupportTest {
                             .isPresent());
         }
     }
+
+    @Test
+    public void hipHasTheFp16PathCudaHas() {
+        for (String arch : new String[] {"llama", "qwen3"}) {
+            assertEquals(
+                    Optional.empty(),
+                    check(arch, DataType.F16, ExecutionMode.STANDARD, BackendId.HIP, true, false));
+            assertEquals(
+                    Optional.empty(),
+                    check(
+                            arch,
+                            DataType.F16,
+                            ExecutionMode.BATCH_PREFILL_DECODE,
+                            BackendId.HIP,
+                            true,
+                            true));
+        }
+    }
 }

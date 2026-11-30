@@ -29,7 +29,6 @@ import org.beehive.jitllm.backend.tornado.plan.ExecutionMode;
 import org.beehive.jitllm.backend.tornado.plan.TornadoPlanProvider;
 import org.beehive.jitllm.backend.tornado.tensor.TornadoTensor;
 import org.beehive.jitllm.inference.weights.tornado.TornadoWeights;
-import org.beehive.jitllm.runtime.backend.BackendId;
 import org.beehive.jitllm.runtime.backend.DeviceCapability;
 import org.beehive.jitllm.runtime.policy.ExecutionPolicy;
 import org.beehive.jitllm.runtime.tensor.DataType;
@@ -163,13 +162,13 @@ public final class WeightPrepacking {
     }
 
     /**
-     * Whether the device runs the prepacked kernels: a CUDA device with packed-integer dot products
-     * and int8 tensor cores.
+     * Whether the device runs the prepacked kernels: a CUDA or HIP device with packed-integer dot
+     * products and int8 tensor cores.
      */
     private static boolean deviceRunsPrepackedKernels() {
         var device = TornadoDevices.current();
         var capabilities = device.capabilities();
-        return BackendId.CUDA.equals(device.backend())
+        return TornadoDevices.warpShuffleBackend(device.backend())
                 && capabilities.supports(DeviceCapability.PACKED_INTEGER_DOT)
                 && capabilities.supports(DeviceCapability.INT8_TENSOR_CORE_MMA);
     }

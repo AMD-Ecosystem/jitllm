@@ -104,10 +104,10 @@ public final class Fp16KeyValueSupport {
         if (BackendId.METAL.equals(c.backend())) {
             return metal(c);
         }
-        // CUDA, and OpenCL on an NVIDIA-class device, where the FP16 kernels were measured; Metal
-        // above.
+        // CUDA and HIP, and OpenCL on an NVIDIA-class device, where the FP16 kernels were measured;
+        // Metal above.
         boolean verifiedBackend =
-                BackendId.CUDA.equals(c.backend())
+                TornadoDevices.warpShuffleBackend(c.backend())
                         || (BackendId.OPENCL.equals(c.backend()) && c.nvidiaDevice());
         if (!verifiedBackend) {
             return Optional.of(
