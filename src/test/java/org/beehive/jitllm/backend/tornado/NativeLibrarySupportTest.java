@@ -360,7 +360,7 @@ public class NativeLibrarySupportTest {
         assertTrue(message, message.contains("Drop --with-native-libraries"));
     }
 
-    // ── HIP: the same library tasks on hipBLAS and MIOpen ─────────────────────
+    // HIP: the same library tasks on hipBLAS and MIOpen.
 
     @Test
     public void hipAdmitsWhatCudaAdmitsOnTensorCores() {

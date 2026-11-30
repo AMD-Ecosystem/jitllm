@@ -35,12 +35,13 @@ import org.beehive.jitllm.runtime.policy.ExecutionPolicy;
 /**
  * Where vendor native libraries ({@code --with-native-libraries}) have an implementation.
  *
- * <p>On by default where they are implemented and installed ({@link #defaultFor}); everywhere else
- * the JIT kernels run. On CUDA the native path replaces batched-prefill projections with cuBLAS
- * GEMMs over contiguous weight copies (and the first chunk's attention with cuDNN where it is
- * usable), which costs device memory beside the weights; on HIP the same tasks run on hipBLAS and
- * MIOpen. On Metal it runs the batched prefill's attention and projections on Apple MLX ({@link
- * MlxPrefill}). {@code --no-native-libraries} keeps the JIT kernels.
+ * <p>On by default where they are implemented and installed ({@link #defaultFor}), except on HIP,
+ * where they run only when asked for; everywhere else the JIT kernels run. On CUDA the native path
+ * replaces batched-prefill projections with cuBLAS GEMMs over contiguous weight copies (and the
+ * first chunk's attention with cuDNN where it is usable), which costs device memory beside the
+ * weights; on HIP the same tasks run on hipBLAS and MIOpen. On Metal it runs the batched prefill's
+ * attention and projections on Apple MLX ({@link MlxPrefill}). {@code --no-native-libraries} keeps
+ * the JIT kernels.
  *
  * <p>Which families and weights have a path on which backend is each provider's answer ({@code
  * TornadoPlanProvider.nativeLibraryWeights}); nothing here lists them.
@@ -70,6 +71,12 @@ public final class NativeLibrarySupport {
         }
         Combination combination = Fp16KeyValueSupport.resolve(model, policy, true);
         if (unsupported(combination).isPresent() || losesPrepacking(combination, policy)) {
+            return policy;
+        }
+        if (BackendId.HIP.equals(combination.backend())) {
+            // Opt-in on HIP: on an AMD Instinct MI300X, a process that has run six to eight
+            // native-library sessions fails its next device allocation (hipMalloc status 719),
+            // where the same sessions on the JIT kernels do not.
             return policy;
         }
         boolean metal = BackendId.METAL.equals(combination.backend());

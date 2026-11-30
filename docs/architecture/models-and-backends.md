@@ -157,7 +157,7 @@ scattered through the layer builders.
 | `SINGLE_PASS_RMS` | single-pass RMS normalization (NVIDIA devices, HIP) |
 
 A capability that is withheld is withheld deliberately and is a divergence, not a bug:
-`TENSOR_CORE_MMA` is CUDA and HIP only because TornadoVM lowers the MMA intrinsics nowhere else — the
+`TENSOR_CORE_MMA` is CUDA and HIP only because TornadoVM lowers the MMA intrinsics nowhere else; the
 non-MMA sibling is what the other backends run. On HIP it follows the GPU architecture, which
 `TornadoDevices` reads from TornadoVM's HIP device: those are the architectures TornadoVM's HIP compiler
 maps the intrinsics to (MFMA on CDNA, WMMA on RDNA 3, RDNA 4 and gfx1250), and any other AMD GPU, or one

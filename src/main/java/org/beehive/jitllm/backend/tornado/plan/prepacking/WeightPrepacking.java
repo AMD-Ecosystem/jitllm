@@ -29,6 +29,7 @@ import org.beehive.jitllm.backend.tornado.plan.ExecutionMode;
 import org.beehive.jitllm.backend.tornado.plan.TornadoPlanProvider;
 import org.beehive.jitllm.backend.tornado.tensor.TornadoTensor;
 import org.beehive.jitllm.inference.weights.tornado.TornadoWeights;
+import org.beehive.jitllm.runtime.backend.BackendId;
 import org.beehive.jitllm.runtime.backend.DeviceCapability;
 import org.beehive.jitllm.runtime.policy.ExecutionPolicy;
 import org.beehive.jitllm.runtime.tensor.DataType;
@@ -158,17 +159,23 @@ public final class WeightPrepacking {
         if (asked != null && !asked.isBlank()) {
             return Boolean.parseBoolean(asked);
         }
-        return deviceRunsPrepackedKernels() && prefillWidthFits(policy);
+        return deviceRunsPrepackedKernels(type) && prefillWidthFits(policy);
     }
 
     /**
-     * Whether the device runs the prepacked kernels: a CUDA or HIP device with packed-integer dot
-     * products and int8 tensor cores.
+     * Whether the device runs the prepacked kernels for {@code type}: a CUDA device with
+     * packed-integer dot products and int8 tensor cores, or such a HIP device for Q8_0. On HIP the
+     * prepacked Q4_0 batched prefill misses Llama's CPU-parity bound (minimum cosine 0.99886
+     * against 0.9991, AMD Instinct MI300X) where the unpacked Q4_0 layers meet it, so Q4_0 stays
+     * unpacked there.
      */
-    private static boolean deviceRunsPrepackedKernels() {
+    private static boolean deviceRunsPrepackedKernels(DataType type) {
         var device = TornadoDevices.current();
         var capabilities = device.capabilities();
-        return TornadoDevices.warpShuffleBackend(device.backend())
+        boolean backend =
+                BackendId.CUDA.equals(device.backend())
+                        || (BackendId.HIP.equals(device.backend()) && type == DataType.Q8_0);
+        return backend
                 && capabilities.supports(DeviceCapability.PACKED_INTEGER_DOT)
                 && capabilities.supports(DeviceCapability.INT8_TENSOR_CORE_MMA);
     }
