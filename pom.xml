@@ -459,6 +459,7 @@
                                     -Djitllm.deviceSample=false
                                     -Dtornado.device.memory=20GB
                                     -Dtornado.cuda.priority=100
+                                    -Dtornado.hip.priority=50
                                     -Dtornado.opencl.priority=0</argLine>
                         </configuration>
                     </plugin>

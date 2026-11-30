@@ -26,7 +26,7 @@ The `-jdk22plus` artifact contains **no preview class file**, so it is not pinne
 version. The JDK 21 artifact necessarily does, because the foreign-memory API it uses is
 preview there.
 
-jitllm compiles against the TornadoVM SDK at `TORNADOVM_HOME` (8.1 or newer, on the JDK line
+jitllm compiles against the TornadoVM SDK at `TORNADOVM_HOME` (8.2 or newer, on the JDK line
 of the build JDK); `pom.xml` names no development version. CI builds TornadoVM `develop` at the
 commit each run resolves. Releases (`-P release`) depend on `tornadovm.release.version` from
 Maven Central; raising it is a maintainer decision, not a CI tweak.
@@ -45,7 +45,7 @@ make BACKEND=cuda            # JDK 21 — the default target passes --jdk jdk21
 make jdk22plus BACKEND=cuda  # JDK 22+ — everything from 22 up is one profile
 ```
 
-Backends are `opencl`, `cuda` and `metal`, comma-separable. A few things repay knowing:
+Backends are `opencl`, `cuda`, `hip` and `metal`, comma-separable. A few things repay knowing:
 
 - **`make BACKEND=...` is the JDK 21 target.** It passes `--jdk jdk21`, and `bin/compile`
   refuses a `JAVA_HOME` that is not JDK 21 rather than compiling against one JVMCI shape
@@ -56,6 +56,9 @@ Backends are `opencl`, `cuda` and `metal`, comma-separable. A few things repay k
   packagings, and the boot layer then refuses to start with
   `LayerInstantiationException: Package org.graalvm.graphio in both module ...`.
 - One SDK per (JDK, backend). A build overwrites the previous `dist/` for that tree.
+- **`BACKEND=hip` needs ROCm.** Set `ROCM_PATH` (and `HIP_PATH`) to the ROCm install before
+  building and running. `TORNADO_CK_GPU_TARGETS=<gfx>` limits TornadoVM's Composable Kernel
+  attention library, the slowest part of the build, to the GPUs it will run on.
 
 The SDK lands in `dist/tornadovm-<version>-<backend>-<platform>/tornadovm-<version>-<backend>`.
 Point `TORNADOVM_HOME` at it and put its `bin` on `PATH`.
@@ -78,6 +81,9 @@ Accelerator gates are opt-in and need a device, an SDK and the pinned fixtures u
 export TORNADOVM_HOME=/path/to/sdk
 ./mvnw clean verify -Paccel-tests
 ```
+
+The profile ranks the backends CUDA, then HIP, then OpenCL, so on an SDK built with HIP and OpenCL
+the gates run on the AMD GPU through HIP.
 
 Always `clean` when switching JDKs: a `target/` left by the other line fails with
 `UnsupportedClassVersionError` partway through the suite.

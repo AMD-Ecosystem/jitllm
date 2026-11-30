@@ -22,7 +22,10 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
-/** CUDA graphs: on by default on CUDA, off when declined, never on another backend. */
+/**
+ * CUDA graphs: on by default on CUDA, off when declined, on HIP only when asked for, never on
+ * another backend.
+ */
 public class CudaGraphDefaultTest {
 
     @Test
@@ -40,5 +43,13 @@ public class CudaGraphDefaultTest {
     public void neverOnWithoutCuda() {
         assertFalse(CudaGraphDefault.enabled(null, false));
         assertFalse(CudaGraphDefault.enabled("true", false));
+    }
+
+    @Test
+    public void onHipOnlyWhenAskedFor() {
+        assertFalse(CudaGraphDefault.enabled(null, false, true));
+        assertFalse(CudaGraphDefault.enabled("false", false, true));
+        assertTrue(CudaGraphDefault.enabled("true", false, true));
+        assertFalse(CudaGraphDefault.enabled("true", false, false));
     }
 }

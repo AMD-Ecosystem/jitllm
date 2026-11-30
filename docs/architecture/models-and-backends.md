@@ -130,8 +130,7 @@ as a numerical result nobody can attribute.
 
 ## Backends
 
-`BackendId` is `CPU`, `CUDA`, `OPENCL` or `METAL`; a TornadoVM HIP device resolves to
-`BackendId.of("hip")`, which grants only the backend-neutral capabilities. CUDA, OpenCL, HIP
+`BackendId` is `CPU`, `CUDA`, `HIP`, `OPENCL` or `METAL`. CUDA, OpenCL, HIP
 and Metal are *TornadoVM* backends: capabilities of one jitllm backend, selected by which SDK is
 installed, not separate jitllm backends.
 
@@ -149,17 +148,22 @@ scattered through the layer builders.
 | --- | --- |
 | `PACKED_HALF2_MATH` | packed FP16 pair arithmetic holds CPU parity here (all but OpenCL) |
 | `WARP_SHUFFLE` | warp-level shuffle reductions; granted to no device today |
-| `SHUFFLE_REDUCED_FP16_GEMV` | the shuffle-reduced FP16 matrix-vector kernels are correct (CUDA) |
+| `SHUFFLE_REDUCED_FP16_GEMV` | the shuffle-reduced FP16 matrix-vector kernels are correct (CUDA, HIP) |
 | `SUBGROUP_SHUFFLE_32` | 32-wide subgroup shuffle (Metal's SIMD32 reductions) |
-| `TENSOR_CORE_MMA` | FP16 tensor-core MMA kernels: CUDA, compute capability 8.0 and up |
+| `TENSOR_CORE_MMA` | FP16 tensor-core MMA kernels: CUDA, compute capability 8.0 and up; HIP on gfx908, gfx90a, gfx940-942, gfx950, gfx11, gfx1200/1201 and gfx1250 |
 | `INT8_TENSOR_CORE_MMA` | int8 tensor-core MMA kernels: the same devices |
-| `PACKED_INTEGER_DOT` | packed four-way integer dot products with shuffle reductions: CUDA, compute capability 6.1 and up |
+| `PACKED_INTEGER_DOT` | packed four-way integer dot products with shuffle reductions: CUDA, compute capability 6.1 and up; HIP |
 | `SPLIT_KV_ATTENTION` | split-KV flash attention |
-| `SINGLE_PASS_RMS` | single-pass RMS normalization (NVIDIA devices) |
+| `SINGLE_PASS_RMS` | single-pass RMS normalization (NVIDIA devices, HIP) |
 
 A capability that is withheld is withheld deliberately and is a divergence, not a bug:
-`TENSOR_CORE_MMA` is CUDA-only because the MMA kernels do not exist elsewhere — the non-MMA
-sibling is what the other backends run.
+`TENSOR_CORE_MMA` is CUDA and HIP only because TornadoVM lowers the MMA intrinsics nowhere else — the
+non-MMA sibling is what the other backends run. On HIP it follows the GPU architecture, which
+`TornadoDevices` reads from TornadoVM's HIP device: those are the architectures TornadoVM's HIP compiler
+maps the intrinsics to (MFMA on CDNA, WMMA on RDNA 3, RDNA 4 and gfx1250), and any other AMD GPU, or one
+whose architecture cannot be read, runs the scalar kernels. The warp-shuffle families (the decode,
+split-KV, FP16 key/value and expert kernels written for CUDA's 32-lane warps) run on HIP as on CUDA:
+TornadoVM gives a 64-wide CDNA wavefront the same 32-lane warp semantics.
 
 `SPLIT_KV_ATTENTION` is granted everywhere. The FP32 split-KV kernel gives each thread a
 128-float accumulator row in local memory, 34052 bytes for its 64-thread workgroups, and Apple

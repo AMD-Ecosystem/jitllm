@@ -225,7 +225,8 @@ void printUsage() {
               --direct-memory <val>   Max direct buffer memory (default: 3x heap-max)
               --fp32-kv-cache         Keep the key/value cache in FP32 instead of FP16: twice the
                                       storage. For numerical reference, and where FP16 is
-                                      unsupported (the run says so), e.g. HIP
+                                      unsupported (the run says so), e.g. OpenCL on a
+                                      non-NVIDIA GPU
 
             Debug:
               --debug                 Enable debug output

@@ -23,7 +23,9 @@ import org.beehive.jitllm.runtime.backend.BackendId;
 /**
  * Whether plans are captured and replayed as CUDA graphs: on by default on the CUDA backend, off
  * with {@code -Djitllm.cudaGraphs=false} ({@code --no-cuda-graphs}), and never on for OpenCL, Metal
- * or a host-only run, which have no CUDA graphs.
+ * or a host-only run, which have no CUDA graphs. On the HIP backend, where TornadoVM captures the
+ * same plans as HIP graphs, only when asked for with {@code -Djitllm.cudaGraphs=true} ({@code
+ * --cuda-graphs}).
  */
 final class CudaGraphDefault {
 
@@ -34,13 +36,16 @@ final class CudaGraphDefault {
 
     /** The setting for this process: the property, if set, on the target device's backend. */
     static boolean enabled() {
-        boolean cuda;
+        BackendId backend;
         try {
-            cuda = BackendId.CUDA.equals(TornadoDevices.target().backend());
+            backend = TornadoDevices.target().backend();
         } catch (RuntimeException | LinkageError e) {
-            cuda = false;
+            backend = BackendId.CPU;
         }
-        return enabled(System.getProperty(PROPERTY), cuda);
+        return enabled(
+                System.getProperty(PROPERTY),
+                BackendId.CUDA.equals(backend),
+                BackendId.HIP.equals(backend));
     }
 
     /**
@@ -48,6 +53,17 @@ final class CudaGraphDefault {
      * Package-private for the unit test.
      */
     static boolean enabled(String property, boolean cuda) {
-        return cuda && (property == null || Boolean.parseBoolean(property.trim()));
+        return enabled(property, cuda, false);
+    }
+
+    /**
+     * The setting for a property value ({@code null} when unset) on a CUDA, HIP or other backend.
+     * Package-private for the unit test.
+     */
+    static boolean enabled(String property, boolean cuda, boolean hip) {
+        if (cuda) {
+            return property == null || Boolean.parseBoolean(property.trim());
+        }
+        return hip && property != null && Boolean.parseBoolean(property.trim());
     }
 }

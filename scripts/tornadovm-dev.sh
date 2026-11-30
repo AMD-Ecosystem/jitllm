@@ -2,7 +2,7 @@
 # tornadovm-dev.sh — the one way this repository obtains its development TornadoVM, for local
 # builds and for CI alike.
 #
-#   scripts/tornadovm-dev.sh setup   [--latest | --ref <sha>] [--backend cuda|opencl|metal]
+#   scripts/tornadovm-dev.sh setup   [--latest | --ref <sha>] [--backend cuda|hip|opencl|metal]
 #                                    [--jdk 21|25] [--root DIR] [--result FILE]
 #   scripts/tornadovm-dev.sh refresh [--backend ...] [--jdk ...]      # advance to latest develop
 #   scripts/tornadovm-dev.sh build   [--install DIR] [--dry-run] [mvn args...]
@@ -96,6 +96,7 @@ resolve_develop() {
 detect_backend() {
   if [ -n "$BACKEND" ]; then return; fi
   if command -v nvidia-smi >/dev/null 2>&1; then BACKEND=cuda
+  elif command -v rocminfo >/dev/null 2>&1 || command -v amd-smi >/dev/null 2>&1; then BACKEND=hip
   elif [ "$(uname -s)" = Darwin ]; then BACKEND=metal
   else BACKEND=opencl; fi
   echo "tornadovm-dev: backend not given, using $BACKEND" >&2

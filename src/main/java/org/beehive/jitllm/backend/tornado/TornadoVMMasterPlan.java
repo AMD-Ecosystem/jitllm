@@ -57,7 +57,8 @@ public interface TornadoVMMasterPlan {
 
     /**
      * When {@code true}, {@code withCUDAGraph()} is called: on by default on the CUDA backend, off
-     * with {@code --no-cuda-graphs}, never on elsewhere (see {@link CudaGraphDefault}).
+     * with {@code --no-cuda-graphs}, on HIP only with {@code --cuda-graphs}, never on elsewhere
+     * (see {@link CudaGraphDefault}).
      */
     boolean CUDA_GRAPHS = CudaGraphDefault.enabled();
 
