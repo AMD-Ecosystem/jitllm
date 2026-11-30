@@ -87,21 +87,18 @@ public final class NativeLibrarySupport {
                 return policy;
             }
         }
-        boolean cuda = BackendId.CUDA.equals(combination.backend());
         boolean available =
                 metal
                         ? LibraryProbe.loads(MlxPrefill::available)
-                        : (!cuda || NativePrefillSupport.cublasLtResolvable())
+                        : NativePrefillSupport.cublasLtResolvable()
                                 && LibraryProbe.loads(NativePrefillSupport::cublasAvailable);
         if (!available) {
             noteInstall(
-                    metal
-                            ? "MLX (brew install mlx)"
-                            : cuda ? "cuBLAS 12 and cuDNN 9" : "ROCm's hipBLAS and MIOpen",
+                    metal ? "MLX (brew install mlx)" : "cuBLAS 12 and cuDNN 9",
                     "falling back to the JIT kernels");
             return policy;
         }
-        if (cuda) {
+        if (!metal) {
             Optional<String> tooOld =
                     NativePrefillSupport.cublasTooOld(TornadoDevices.targetCudaComputeCapability());
             if (tooOld.isPresent()) {
@@ -110,9 +107,7 @@ public final class NativeLibrarySupport {
             }
         }
         if (!metal && !LibraryProbe.loads(NativePrefillSupport::cudnnAvailable)) {
-            noteInstall(
-                    cuda ? "cuDNN 9" : "ROCm's MIOpen",
-                    "prefill attention falls back to the JIT kernels");
+            noteInstall("cuDNN 9", "prefill attention falls back to the JIT kernels");
         }
         return ExecutionPolicy.from(policy).nativeLibraries(true).build();
     }
