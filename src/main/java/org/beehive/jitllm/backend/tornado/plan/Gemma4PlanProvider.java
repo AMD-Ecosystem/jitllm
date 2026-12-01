@@ -17,6 +17,7 @@
  */
 package org.beehive.jitllm.backend.tornado.plan;
 
+import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
@@ -159,6 +160,11 @@ public final class Gemma4PlanProvider implements TornadoPlanProvider {
      */
     @Override
     public Optional<String> fp16KeyValueUnsupported(Combination q) {
+        if (q.weights() == DataType.Q8_0 && BackendId.HIP.equals(q.backend())) {
+            // FP16 against FP32 cache on an AMD Instinct MI300X: relative L2 up to 0.0156
+            // against 0.01.
+            return Optional.of("the gemma4 Q8_0 layers keep an FP32 cache on HIP");
+        }
         // A kept file runs the quantized layers, which write the cache as they do Q8_0's.
         Combination c = q.weights() == DataType.Q4_0 ? q : q.asQ8_0Layers();
         if (c.weights() != DataType.Q8_0
@@ -191,6 +197,13 @@ public final class Gemma4PlanProvider implements TornadoPlanProvider {
     public Set<DataType> nativeLibraryWeights(BackendId backend) {
         if (BackendId.METAL.equals(backend)) {
             return Set.of(DataType.Q8_0);
+        }
+        if (BackendId.HIP.equals(backend)) {
+            // Q8_0's native prefill misses its CPU-parity bound on an AMD Instinct MI300X
+            // (relative L2 0.011 against 0.00025).
+            Set<DataType> types = EnumSet.copyOf(TornadoSupportSets.NATIVE_QUANTIZED);
+            types.remove(DataType.Q8_0);
+            return types;
         }
         return TornadoDevices.vendorLibraryBackend(backend)
                 ? TornadoSupportSets.NATIVE_QUANTIZED

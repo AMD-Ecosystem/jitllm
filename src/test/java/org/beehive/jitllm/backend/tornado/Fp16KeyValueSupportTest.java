@@ -425,4 +425,17 @@ public class Fp16KeyValueSupportTest {
                             true));
         }
     }
+
+    @Test
+    public void hipKeepsAnFp32CacheForLlamaQ4_0AndGemma4Q8_0() {
+        assertTrue(
+                check("llama", DataType.Q4_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
+                        .isPresent());
+        assertTrue(
+                check("gemma4", DataType.Q8_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
+                        .isPresent());
+        assertEquals(
+                Optional.empty(),
+                check("gemma4", DataType.Q4_0, ExecutionMode.STANDARD, BackendId.HIP, true, false));
+    }
 }
