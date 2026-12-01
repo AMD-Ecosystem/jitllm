@@ -73,7 +73,9 @@ public class Qwen35F16BatchedPrefillParityAccelTest extends CpuGpuParity {
         assumeTrue("environment absent: " + file, Files.isRegularFile(file));
         assumeTrue("environment absent: no accelerator", TupleInfo.acceleratorPresent());
         BackendId backend = TornadoDevices.current().backend();
-        assumeTrue("this runs on the " + backend + " backend", BackendId.CUDA.equals(backend));
+        assumeTrue(
+                "this runs on the " + backend + " backend",
+                TornadoDevices.warpShuffleBackend(backend));
         System.setProperty(
                 ExecutionPolicy.NATIVE_LIBRARIES_PROPERTY, Boolean.toString(nativeLibraries));
         GoldenCapture.Result gpu =

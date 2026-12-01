@@ -427,12 +427,15 @@ public class Fp16KeyValueSupportTest {
     }
 
     @Test
-    public void hipKeepsAnFp32CacheForLlamaQ4_0AndGemma4Q8_0() {
+    public void hipKeepsAnFp32CacheForLlamaQ4_0Gemma4Q8_0AndQwen35() {
         assertTrue(
                 check("llama", DataType.Q4_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
                         .isPresent());
         assertTrue(
                 check("gemma4", DataType.Q8_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
+                        .isPresent());
+        assertTrue(
+                check("qwen35", DataType.Q4_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
                         .isPresent());
         assertEquals(
                 Optional.empty(),
