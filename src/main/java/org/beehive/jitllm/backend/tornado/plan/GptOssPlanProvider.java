@@ -4,6 +4,7 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
+import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.plan.components.SingleTokenForwardPlanComponents;
 import org.beehive.jitllm.backend.tornado.plan.components.gptoss.GptOssPlanComponents;
 import org.beehive.jitllm.inference.state.GptOssState;
@@ -42,22 +43,22 @@ public final class GptOssPlanProvider implements TornadoPlanProvider {
         return new GptOssPlanComponents(PlanStates.expect(GptOssState.class, state, ID), model);
     }
 
-    /** The batched prefill runs its projections on CUDA int8 tensor cores. */
+    /** The batched prefill runs its projections on int8 tensor cores (CUDA or HIP). */
     @Override
     public Optional<String> batchPrefillUnsupported(Combination c) {
-        return BackendId.CUDA.equals(c.backend()) && c.tensorCores()
+        return TornadoDevices.warpShuffleBackend(c.backend()) && c.tensorCores()
                 ? Optional.empty()
                 : Optional.of(
-                        "the gpt-oss batched prefill runs its projections on CUDA int8 tensor"
-                                + " cores, which this device does not have");
+                        "the gpt-oss batched prefill runs its projections on CUDA or HIP int8"
+                                + " tensor cores, which this device does not have");
     }
 
-    /** The gpt-oss kernels reduce with warp shuffles, which only the CUDA backend lowers. */
+    /** The gpt-oss kernels reduce with warp shuffles, which the CUDA and HIP backends lower. */
     @Override
     public Optional<String> deviceUnsupported(BackendId backend) {
-        return BackendId.CUDA.equals(backend)
+        return TornadoDevices.warpShuffleBackend(backend)
                 ? Optional.empty()
-                : Optional.of("the gpt-oss layers are written for the CUDA backend");
+                : Optional.of("the gpt-oss layers are written for the CUDA and HIP backends");
     }
 
     /** The decode and batched-prefill kernels read and write either cache representation. */

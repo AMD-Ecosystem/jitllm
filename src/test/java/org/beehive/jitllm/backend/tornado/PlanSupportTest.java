@@ -92,6 +92,29 @@ public class PlanSupportTest {
     }
 
     @Test
+    public void gptOssRunsOnCudaAndHipInEveryMode() {
+        for (BackendId backend : List.of(BackendId.CUDA, BackendId.HIP)) {
+            MODES.forEach(
+                    (name, policy) ->
+                            assertEquals(
+                                    name + " on " + backend,
+                                    Optional.empty(),
+                                    check("gpt-oss", policy, false, backend)));
+        }
+    }
+
+    @Test
+    public void gptOssIsRefusedOffCudaAndHipInEveryMode() {
+        for (BackendId backend : List.of(BackendId.OPENCL, BackendId.METAL)) {
+            MODES.forEach(
+                    (name, policy) ->
+                            assertTrue(
+                                    name + " on " + backend,
+                                    check("gpt-oss", policy, false, backend).isPresent()));
+        }
+    }
+
+    @Test
     public void theCpuIsNeverRefused() {
         MODES.forEach(
                 (name, policy) ->
