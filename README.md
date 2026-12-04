@@ -42,7 +42,7 @@ Serve it behind an **OpenAI-compatible API**, embed it in **LangChain4j** or **Q
 - 🌍 **Write once, run on any GPU.** NVIDIA (CUDA), AMD (HIP or OpenCL), Intel (OpenCL), Apple Silicon (Metal). Backend is auto-detected from your TornadoVM SDK — switch with a flag, not a rebuild.
 - 🔌 **Drop-in for the Java AI stack.** Official [LangChain4j](https://docs.langchain4j.dev/integrations/language-models/jitllm) model provider and [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/jitllm-chat-model.html) inference engine.
 - ⚡ **Built to serve.** OpenAI-compatible HTTP server (`jitllm serve`) with streaming, batched prefill on tensor cores (CUDA) and SIMD-group matrices (Metal), CUDA graphs, and models split across several GPUs.
-- 🧩 **Vendor libraries where they pay off.** cuBLAS and cuDNN on NVIDIA and MLX on Apple silicon run as TornadoVM library tasks inside the same execution plan, and NCCL moves data between GPUs; without them jitllm uses its own kernels.
+- 🧩 **Vendor libraries where they pay off.** cuBLAS and cuDNN on NVIDIA, hipBLAS and MIOpen on AMD, and MLX on Apple silicon run as TornadoVM library tasks inside the same execution plan, and NCCL moves data between GPUs; without them jitllm uses its own kernels.
 - 📦 **Many models, one runtime.** Qwen 3 to 3.8 (dense and MoE), Gemma 4, GLM-4.7 / 5.3-Flash, Kimi Linear, LFM2 / LFM2.5, Devstral, Granite, Llama 3, Mistral, Phi-3, DeepSeek-R1-Distill and more, from F16 down to 4-bit GGUF. See [Models](#models).
 
 -----------
@@ -182,8 +182,8 @@ Per-backend support and multi-GPU splits: [models-and-backends.md](docs/architec
 The backend (CUDA, OpenCL, HIP or Metal) comes from the SDK in `TORNADOVM_HOME`; `--cuda`, `--opencl`,
 `--hip` or `--metal` picks one from an SDK built with several. On HIP (AMD GPUs) TornadoVM compiles
 kernels with hipRTC, so `ROCM_PATH` must name a ROCm 7 install. AMD GPUs with matrix cores (Instinct
-MI100 and newer, RDNA 3 and RDNA 4) run the tensor-core prefill kernels; native libraries are opt-in
-there (`--with-native-libraries`), with hipBLAS and MIOpen in place of cuBLAS and cuDNN. `-v` prints the run configuration, memory plan and
+MI100 and newer, RDNA 3 and RDNA 4) run the tensor-core prefill kernels, with hipBLAS and MIOpen in
+place of cuBLAS and cuDNN. `-v` prints the run configuration, memory plan and
 startup timings. `./jitllm COMMAND --help` lists every option.
 
 <p align="center"><img src="docs/inter-output.gif" alt="jitllm chat on an RTX 5090, with nvtop showing GPU use" width="800"></p>

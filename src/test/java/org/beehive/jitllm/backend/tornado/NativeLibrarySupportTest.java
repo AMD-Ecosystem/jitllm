@@ -22,6 +22,7 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.Optional;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
+import org.beehive.jitllm.backend.tornado.ops.nativelib.nvidia.NativePrefillSupport;
 import org.beehive.jitllm.backend.tornado.plan.ExecutionMode;
 import org.beehive.jitllm.runtime.backend.BackendId;
 import org.beehive.jitllm.runtime.tensor.DataType;
@@ -409,5 +410,43 @@ public class NativeLibrarySupportTest {
             }
             assertEquals(family, hip, provider.get().nativeLibraryWeights(BackendId.HIP));
         }
+    }
+
+    @Test
+    public void hipLoadsHipBlasWithoutTheCudaSonameCheck() {
+        assertEquals(
+                Optional.empty(),
+                NativeLibrarySupport.libraryMissing(
+                        BackendId.HIP,
+                        () -> {
+                            throw new AssertionError("the cuBLAS soname is CUDA's question");
+                        },
+                        () -> true));
+        Optional<String> missing =
+                NativeLibrarySupport.libraryMissing(BackendId.HIP, () -> false, () -> false);
+        assertTrue(
+                missing.toString(), missing.orElse("").startsWith("hipBLAS could not be loaded"));
+    }
+
+    @Test
+    public void cudaChecksTheSonameBeforeLoadingCublas() {
+        Optional<String> soname =
+                NativeLibrarySupport.libraryMissing(BackendId.CUDA, () -> false, () -> true);
+        assertTrue(
+                soname.toString(),
+                soname.orElse("").startsWith(NativePrefillSupport.CUBLAS_LT_SONAME));
+        Optional<String> cublas =
+                NativeLibrarySupport.libraryMissing(BackendId.CUDA, () -> true, () -> false);
+        assertTrue(cublas.toString(), cublas.orElse("").startsWith("cuBLAS could not be loaded"));
+        assertEquals(
+                Optional.empty(),
+                NativeLibrarySupport.libraryMissing(BackendId.CUDA, () -> true, () -> true));
+    }
+
+    @Test
+    public void theInstallNoticeNamesTheBackendsLibraries() {
+        assertEquals("cuBLAS 12 and cuDNN 9", NativeLibrarySupport.installHint(BackendId.CUDA));
+        assertEquals("hipBLAS and MIOpen", NativeLibrarySupport.installHint(BackendId.HIP));
+        assertEquals("MLX (brew install mlx)", NativeLibrarySupport.installHint(BackendId.METAL));
     }
 }

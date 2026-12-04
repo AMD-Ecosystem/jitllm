@@ -19,6 +19,7 @@ package org.beehive.jitllm.backend.tornado;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
 import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.ops.nativelib.LibraryProbe;
@@ -35,13 +36,12 @@ import org.beehive.jitllm.runtime.policy.ExecutionPolicy;
 /**
  * Where vendor native libraries ({@code --with-native-libraries}) have an implementation.
  *
- * <p>On by default where they are implemented and installed ({@link #defaultFor}), except on HIP,
- * where they run only when asked for; everywhere else the JIT kernels run. On CUDA the native path
- * replaces batched-prefill projections with cuBLAS GEMMs over contiguous weight copies (and the
- * first chunk's attention with cuDNN where it is usable), which costs device memory beside the
- * weights; on HIP the same tasks run on hipBLAS and MIOpen. On Metal it runs the batched prefill's
- * attention and projections on Apple MLX ({@link MlxPrefill}). {@code --no-native-libraries} keeps
- * the JIT kernels.
+ * <p>On by default where they are implemented and installed ({@link #defaultFor}); everywhere else
+ * the JIT kernels run. On CUDA the native path replaces batched-prefill projections with cuBLAS
+ * GEMMs over contiguous weight copies (and the first chunk's attention with cuDNN where it is
+ * usable), which costs device memory beside the weights; on HIP the same tasks run on hipBLAS and
+ * MIOpen. On Metal it runs the batched prefill's attention and projections on Apple MLX ({@link
+ * MlxPrefill}). {@code --no-native-libraries} keeps the JIT kernels.
  *
  * <p>Which families and weights have a path on which backend is each provider's answer ({@code
  * TornadoPlanProvider.nativeLibraryWeights}); nothing here lists them.
@@ -73,13 +73,8 @@ public final class NativeLibrarySupport {
         if (unsupported(combination).isPresent() || losesPrepacking(combination, policy)) {
             return policy;
         }
-        if (BackendId.HIP.equals(combination.backend())) {
-            // Opt-in on HIP: on an AMD Instinct MI300X, a process that has run six to eight
-            // native-library sessions fails its next device allocation (hipMalloc status 719),
-            // where the same sessions on the JIT kernels do not.
-            return policy;
-        }
         boolean metal = BackendId.METAL.equals(combination.backend());
+        boolean cuda = BackendId.CUDA.equals(combination.backend());
         if (metal) {
             Optional<String> tooOld = MlxPrefill.deviceTooOld();
             if (tooOld.isPresent()) {
@@ -90,15 +85,18 @@ public final class NativeLibrarySupport {
         boolean available =
                 metal
                         ? LibraryProbe.loads(MlxPrefill::available)
-                        : NativePrefillSupport.cublasLtResolvable()
-                                && LibraryProbe.loads(NativePrefillSupport::cublasAvailable);
+                        : libraryMissing(
+                                        combination.backend(),
+                                        NativePrefillSupport::cublasLtResolvable,
+                                        () ->
+                                                LibraryProbe.loads(
+                                                        NativePrefillSupport::cublasAvailable))
+                                .isEmpty();
         if (!available) {
-            noteInstall(
-                    metal ? "MLX (brew install mlx)" : "cuBLAS 12 and cuDNN 9",
-                    "falling back to the JIT kernels");
+            noteInstall(installHint(combination.backend()), "falling back to the JIT kernels");
             return policy;
         }
-        if (!metal) {
+        if (cuda) {
             Optional<String> tooOld =
                     NativePrefillSupport.cublasTooOld(TornadoDevices.targetCudaComputeCapability());
             if (tooOld.isPresent()) {
@@ -107,9 +105,41 @@ public final class NativeLibrarySupport {
             }
         }
         if (!metal && !LibraryProbe.loads(NativePrefillSupport::cudnnAvailable)) {
-            noteInstall("cuDNN 9", "prefill attention falls back to the JIT kernels");
+            noteInstall(
+                    cuda ? "cuDNN 9" : "MIOpen", "prefill attention falls back to the JIT kernels");
         }
         return ExecutionPolicy.from(policy).nativeLibraries(true).build();
+    }
+
+    /**
+     * What to install for the default native path on {@code backend}. Package-private for the unit
+     * test.
+     */
+    static String installHint(BackendId backend) {
+        if (BackendId.METAL.equals(backend)) {
+            return "MLX (brew install mlx)";
+        }
+        return BackendId.CUDA.equals(backend) ? "cuBLAS 12 and cuDNN 9" : "hipBLAS and MIOpen";
+    }
+
+    /**
+     * Why the BLAS library the native projections run on cannot be used on {@code backend} (CUDA or
+     * HIP), or empty when it can. The cuBLAS soname that the cuDNN builds pair with is checked on
+     * CUDA only; HIP loads hipBLAS. Package-private for the unit test.
+     */
+    static Optional<String> libraryMissing(
+            BackendId backend, BooleanSupplier cublasLtResolvable, BooleanSupplier blasAvailable) {
+        boolean cuda = BackendId.CUDA.equals(backend);
+        if (cuda && !cublasLtResolvable.getAsBoolean()) {
+            return Optional.of(
+                    NativePrefillSupport.CUBLAS_LT_SONAME
+                            + " is not on the library path (LD_LIBRARY_PATH or the loader cache)");
+        }
+        if (!blasAvailable.getAsBoolean()) {
+            return Optional.of(
+                    (cuda ? "cuBLAS" : "hipBLAS") + " could not be loaded in this process");
+        }
+        return Optional.empty();
     }
 
     /**
@@ -202,22 +232,17 @@ public final class NativeLibrarySupport {
                 } else {
                     reason = MlxPrefill.deviceTooOld();
                 }
-            } else if (BackendId.CUDA.equals(combination.backend())
-                    && !NativePrefillSupport.cublasLtResolvable()) {
+            } else {
                 reason =
-                        Optional.of(
-                                NativePrefillSupport.CUBLAS_LT_SONAME
-                                        + " is not on the library path (LD_LIBRARY_PATH or the"
-                                        + " loader cache)");
-            } else if (!NativePrefillSupport.cublasAvailable()) {
-                reason =
-                        Optional.of(
-                                NativePrefillSupport.blasLibrary()
-                                        + " could not be loaded in this process");
-            } else if (BackendId.CUDA.equals(combination.backend())) {
-                reason =
-                        NativePrefillSupport.cublasTooOld(
-                                TornadoDevices.targetCudaComputeCapability());
+                        libraryMissing(
+                                combination.backend(),
+                                NativePrefillSupport::cublasLtResolvable,
+                                NativePrefillSupport::cublasAvailable);
+                if (reason.isEmpty() && BackendId.CUDA.equals(combination.backend())) {
+                    reason =
+                            NativePrefillSupport.cublasTooOld(
+                                    TornadoDevices.targetCudaComputeCapability());
+                }
             }
         }
         reason.ifPresent(
