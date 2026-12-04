@@ -499,6 +499,10 @@ public class TransformerComputeKernels {
     public static void reductionOneBlock2WithLogits(
             KernelContext context, FloatArray output, FloatArray weights, FloatArray temp) {
         int gid = context.globalIdx;
+        // The grid is the hidden width rounded up to whole workgroups (gpt-oss: 2880 in 256s).
+        if (gid >= weights.getSize()) {
+            return;
+        }
         float ss = temp.get(0);
         output.set(gid, weights.get(gid) * (ss * output.get(gid)));
     }
@@ -510,6 +514,9 @@ public class TransformerComputeKernels {
             FloatArray weights,
             FloatArray temp) {
         int gid = context.globalIdx;
+        if (gid >= weights.getSize()) {
+            return;
+        }
         float ss = temp.get(0);
         float in = ss * input.get(gid);
         float interim = weights.get(gid) * in;
