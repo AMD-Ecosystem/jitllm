@@ -865,12 +865,13 @@ public final class Qwen35ReferenceKernels {
      * <p><b>Masking and partial tiles.</b> Key {@code k} is valid for query row {@code q} iff
      * {@code k <= position(q) = startPos + 16 (g / heads) + q}; an invalid probability is zero (its
      * score is never read for the maximum or the sum, and its {@code P} entry is written as zero).
-     * Every row has key 0, so its maximum is finite. The key-tile loops run to the tile's largest
-     * position, a workgroup-uniform bound, so every lane reaches every barrier; rows at or past the
-     * chunk's active count compute at their nominal position and their outputs land in the chunk's
-     * padding rows, which nothing consumes (the control writes nothing there). Keys past the tile's
-     * last valid key (the smaller of its largest position and the context capacity minus one) are
-     * staged from that last valid key's row, a valid address, and are always masked.
+     * Every row has key 0, so its maximum is finite. The key-tile loops run to the largest position
+     * of the tile's active rows, a workgroup-uniform bound, so every lane reaches every barrier and
+     * no cache row the chunk has not written is read; rows at or past the chunk's active count
+     * compute against those keys and their outputs land in the chunk's padding rows, which nothing
+     * consumes (the control writes nothing there). Keys past the tile's last valid key (the smaller
+     * of that position and the context capacity minus one) are staged from that last valid key's
+     * row, a valid address, and are always masked.
      *
      * <p><b>Addressing.</b> Head {@code h} reads key/value head {@code h / kvMul}; each key row is
      * located by {@code KvBlockAddress.offset} on its own, so pages need not be contiguous.
@@ -942,7 +943,13 @@ public final class Qwen35ReferenceKernels {
         context.asyncCopyWaitGroup(0);
         context.localBarrier();
 
-        int maxPos = startPos + rowBase + TC_QUERIES - 1;
+        // As the production kernels: no key past the last active row's, which the cache may not
+        // hold yet.
+        int lastRow = rowBase + TC_QUERIES - 1;
+        if (lastRow >= batchInfo.get(1)) {
+            lastRow = batchInfo.get(1) - 1;
+        }
+        int maxPos = startPos + lastRow;
         int lastKey = capacity - 1;
         if (maxPos < lastKey) {
             lastKey = maxPos;

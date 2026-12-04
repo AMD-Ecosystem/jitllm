@@ -835,12 +835,19 @@ public final class Gemma4AttentionKernels {
         int[] pTile = context.allocateIntLocalArray(TC_QUERIES * TC_KEYS);
         float[] rowStat = context.allocateFloatLocalArray(TC_QUERIES * 2 + TC_LANES);
 
-        // The keys the tile's rows can attend: from the first row's window start to the last row.
+        // The keys the tile's rows can attend: from the first row's window start to the last
+        // active row. Rows past the chunk's count append no key, so the cache beyond the last
+        // active row holds none yet, and a zero probability times a value that is not a number
+        // would still poison the product.
         int firstKey = startPos + rowBase - windowSize + 1;
         if (firstKey < 0) {
             firstKey = 0;
         }
-        int lastKey = startPos + rowBase + TC_QUERIES - 1;
+        int lastRow = rowBase + TC_QUERIES - 1;
+        if (lastRow >= count) {
+            lastRow = count - 1;
+        }
+        int lastKey = startPos + lastRow;
         if (lastKey > capacity - 1) {
             lastKey = capacity - 1;
         }

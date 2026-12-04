@@ -1951,11 +1951,12 @@ public final class Qwen35BatchKernels {
      *
      * <p><b>Masking and partial tiles.</b> Key {@code k} is valid for query row {@code q} iff
      * {@code k <= position(q) = startPos + 16 (g / heads) + q}; an invalid probability is zero. The
-     * key-tile loops run to the tile's largest position, a workgroup-uniform bound; rows at or past
-     * the chunk's active count compute at their nominal position and land in padding rows nothing
-     * consumes. Keys past the last valid key are staged from that key's row and always masked. Head
-     * {@code h} reads key/value head {@code h / kvMul}; each key row is located by {@code
-     * KvBlockAddress.offset}, so pages need not be contiguous.
+     * key-tile loops run to the largest position of the tile's active rows, a workgroup-uniform
+     * bound; rows at or past the chunk's active count compute against those keys and land in
+     * padding rows nothing consumes. Keys past the last valid key are staged from that key's row
+     * and always masked, so no unwritten cache row is ever read. Head {@code h} reads key/value
+     * head {@code h / kvMul}; each key row is located by {@code KvBlockAddress.offset}, so pages
+     * need not be contiguous.
      *
      * <p>Requires the chunk width a multiple of 16, a 256-wide head, 128-lane workgroups, and a
      * staging scratch of {@code (rows / 16) * heads * TC_STAGE_HALVES} halves. Worker: {@code (rows
@@ -2021,7 +2022,14 @@ public final class Qwen35BatchKernels {
         }
         context.localBarrier();
 
-        int maxPos = startPos + rowBase + TC_QUERIES - 1;
+        // The last key this tile may read is the last active row's: the chunk's inactive rows
+        // append nothing, so the cache past it holds no key yet, and a masked probability of zero
+        // times a value that is not a number would still poison the product.
+        int lastRow = rowBase + TC_QUERIES - 1;
+        if (lastRow >= batchInfo.get(1)) {
+            lastRow = batchInfo.get(1) - 1;
+        }
+        int maxPos = startPos + lastRow;
         int lastKey = capacity - 1;
         if (maxPos < lastKey) {
             lastKey = maxPos;
@@ -2373,7 +2381,14 @@ public final class Qwen35BatchKernels {
         }
         context.localBarrier();
 
-        int maxPos = startPos + rowBase + TC32_QUERIES - 1;
+        // The last key this tile may read is the last active row's: the chunk's inactive rows
+        // append nothing, so the cache past it holds no key yet, and a masked probability of zero
+        // times a value that is not a number would still poison the product.
+        int lastRow = rowBase + TC32_QUERIES - 1;
+        if (lastRow >= batchInfo.get(1)) {
+            lastRow = batchInfo.get(1) - 1;
+        }
+        int maxPos = startPos + lastRow;
         int lastKey = capacity - 1;
         if (maxPos < lastKey) {
             lastKey = maxPos;
