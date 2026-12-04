@@ -358,7 +358,9 @@ public final class GGUF {
         // - It must be a hierarchical key, where each segment is `lower_snake_case` and separated
         // by a `.`.
         // - It must be at most 2^16-1/65535 bytes long.
-        // Any keys that do not follow these rules are invalid.
+        // Any keys that do not follow these rules are invalid. llama.cpp's gpt-oss files break
+        // the case rule with the architecture name itself ("gpt-oss.context_length"), so a hyphen
+        // is accepted too.
         String key = readString(fileChannel); // gguf_string_t key;
         assert key.length() < (1 << 16);
         assert key.codePoints()
@@ -367,6 +369,7 @@ public final class GGUF {
                                 ('a' <= cp && cp <= 'z')
                                         || ('0' <= cp && cp <= '9')
                                         || cp == '_'
+                                        || cp == '-'
                                         || cp == '.');
         Object value = readMetadataValue(fileChannel);
         return new Pair<>(key, value);
