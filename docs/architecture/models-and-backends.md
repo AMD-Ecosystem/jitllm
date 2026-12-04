@@ -163,7 +163,11 @@ non-MMA sibling is what the other backends run. On HIP it follows the GPU archit
 maps the intrinsics to (MFMA on CDNA, WMMA on RDNA 3, RDNA 4 and gfx1250), and any other AMD GPU, or one
 whose architecture cannot be read, runs the scalar kernels. The warp-shuffle families (the decode,
 split-KV, FP16 key/value and expert kernels written for CUDA's 32-lane warps) run on HIP as on CUDA:
-TornadoVM gives a 64-wide CDNA wavefront the same 32-lane warp semantics.
+TornadoVM gives a 64-wide CDNA wavefront the same 32-lane warp semantics. Two packed-integer choices
+differ on HIP, each measured against the CPU on an AMD Instinct MI300X: Q4_0 weights are not
+prepacked (`WeightPrepacking`; Llama's batched Q4_0 parity reached minimum cosine 0.99886 against
+0.9991 prepacked), and Gemma 4's Q4_0 projections read unpacked weights (`Gemma4Q8_0FFNLayers`;
+7.0% of logits outside tolerance against a 5% budget packed, with the magnitude bounds met).
 
 `SPLIT_KV_ATTENTION` is granted everywhere. The FP32 split-KV kernel gives each thread a
 128-float accumulator row in local memory, 34052 bytes for its 64-thread workgroups, and Apple
@@ -313,26 +317,26 @@ assuming the CUDA result carries over.
 
 ## What each backend supports
 
-| Capability | CPU | CUDA | OpenCL | Metal |
-| --- | --- | --- | --- | --- |
-| Model loading, device selection | yes | yes | yes | yes |
-| `STANDARD` single-token decode | yes | yes | yes | yes |
-| Sequential prefill/decode | yes | yes | yes | yes |
-| Batched prefill/decode | yes | yes (tensor cores, every family; cuBLAS where installed) | yes | yes (SIMD-group kernels, FP16 or FP32 cache; MLX where installed) |
-| FP16 key/value cache (the default) | yes | yes | NVIDIA-class devices | yes, except Gemma 4 Q4_0 ([matrix](kv-cache-support.md#metal)) |
-| F16 and Q8_0 weights | yes | yes | yes | yes |
-| Q4_K / Q6_K device residency | n/a | yes | yes | yes |
-| Q4_0 device residency (Llama) | n/a | yes | yes | yes |
-| CPU-resident sampling | yes | yes | yes | yes |
-| Device-resident sampling | n/a | yes | yes | yes |
-| Shared KV pool and leases | yes | yes | yes | yes |
-| Prefix caching | yes | yes | yes | yes |
-| Compiled-program caching | n/a | yes | yes | yes |
-| Lowered execution path under `auto` | n/a | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` |
-| `qwen35` (Qwen3.5 / 3.8) | yes | all three modes, Q4_0 and Q8_0 | single-token and sequential prefill/decode, Q4_0; batched prefill refused | all three modes, Q4_0 and Q8_0 |
-| Conversations, tools, thinking control, streaming | yes | yes | yes | yes |
-| Memory preflight confidence | n/a | `EXACT` | `EXACT` | capped at `CONSERVATIVE` |
-| Reset / close / multi-session | yes | yes | yes | yes |
+| Capability | CPU | CUDA | HIP | OpenCL | Metal |
+| --- | --- | --- | --- | --- | --- |
+| Model loading, device selection | yes | yes | yes | yes | yes |
+| `STANDARD` single-token decode | yes | yes | yes | yes | yes |
+| Sequential prefill/decode | yes | yes | yes | yes | yes |
+| Batched prefill/decode | yes | yes (tensor cores, every family; cuBLAS where installed) | yes (matrix cores, every family; hipBLAS where installed) | yes | yes (SIMD-group kernels, FP16 or FP32 cache; MLX where installed) |
+| FP16 key/value cache (the default) | yes | yes | yes ([matrix](kv-cache-support.md)) | NVIDIA-class devices | yes, except Gemma 4 Q4_0 ([matrix](kv-cache-support.md#metal)) |
+| F16 and Q8_0 weights | yes | yes | yes | yes | yes |
+| Q4_K / Q6_K device residency | n/a | yes | yes | yes | yes |
+| Q4_0 device residency (Llama) | n/a | yes | yes | yes | yes |
+| CPU-resident sampling | yes | yes | yes | yes | yes |
+| Device-resident sampling | n/a | yes | yes | yes | yes |
+| Shared KV pool and leases | yes | yes | yes | yes | yes |
+| Prefix caching | yes | yes | yes | yes | yes |
+| Compiled-program caching | n/a | yes | yes | yes | yes |
+| Lowered execution path under `auto` | n/a | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` |
+| `qwen35` (Qwen3.5 / 3.8) | yes | all three modes, Q4_0 and Q8_0 | all three modes, Q4_0 and Q8_0 | single-token and sequential prefill/decode, Q4_0; batched prefill refused | all three modes, Q4_0 and Q8_0 |
+| Conversations, tools, thinking control, streaming | yes | yes | yes | yes | yes |
+| Memory preflight confidence | n/a | `EXACT` | `EXACT` (CUDA's rule) | `EXACT` | capped at `CONSERVATIVE` |
+| Reset / close / multi-session | yes | yes | yes | yes | yes |
 
 Recorded external limitations, each with its named cause:
 

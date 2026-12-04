@@ -426,19 +426,47 @@ public class Fp16KeyValueSupportTest {
         }
     }
 
+    /**
+     * HIP answers as CUDA does for every family, weight type and mode: the same combinations
+     * admitted, and a refusal that gives CUDA's reason with the backend's name in it, so nothing is
+     * refused on HIP for a reason of its own.
+     */
     @Test
-    public void hipKeepsAnFp32CacheForLlamaQ4_0Gemma4Q8_0AndQwen35() {
-        assertTrue(
-                check("llama", DataType.Q4_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
-                        .isPresent());
-        assertTrue(
-                check("gemma4", DataType.Q8_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
-                        .isPresent());
-        assertTrue(
-                check("qwen35", DataType.Q4_0, ExecutionMode.STANDARD, BackendId.HIP, true, false)
-                        .isPresent());
-        assertEquals(
-                Optional.empty(),
-                check("gemma4", DataType.Q4_0, ExecutionMode.STANDARD, BackendId.HIP, true, false));
+    public void hipAnswersEveryCombinationAsCudaDoes() {
+        int compared = 0;
+        for (String arch :
+                new String[] {
+                    "llama",
+                    "qwen2",
+                    "qwen3",
+                    "qwen35",
+                    "gemma4",
+                    "granite",
+                    "mistral",
+                    "phi3",
+                    "deepseek-r1-distill-qwen"
+                }) {
+            for (DataType weights : new DataType[] {DataType.F16, DataType.Q8_0, DataType.Q4_0}) {
+                for (ExecutionMode mode : ExecutionMode.values()) {
+                    for (boolean tensorCores : new boolean[] {false, true}) {
+                        String what = arch + " / " + weights + " / " + mode + " / " + tensorCores;
+                        Optional<String> cuda =
+                                check(arch, weights, mode, BackendId.CUDA, true, tensorCores);
+                        // HIP takes the NVIDIA-class decode layers, as CUDA does.
+                        Optional<String> hip =
+                                check(arch, weights, mode, BackendId.HIP, true, tensorCores);
+                        assertEquals(what, cuda.isPresent(), hip.isPresent());
+                        if (hip.isPresent()) {
+                            assertEquals(
+                                    what,
+                                    cuda.get().replace(BackendId.CUDA.toString(), "?"),
+                                    hip.get().replace(BackendId.HIP.toString(), "?"));
+                        }
+                        compared++;
+                    }
+                }
+            }
+        }
+        assertTrue("nothing was compared", compared > 0);
     }
 }

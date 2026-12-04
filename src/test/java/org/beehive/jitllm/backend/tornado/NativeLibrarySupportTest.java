@@ -364,7 +364,7 @@ public class NativeLibrarySupportTest {
     // HIP: the same library tasks on hipBLAS and MIOpen.
 
     @Test
-    public void hipAdmitsWhatCudaAdmitsOnTensorCoresButTwoWeightTypes() {
+    public void hipAdmitsWhatCudaAdmitsOnTensorCores() {
         assertEquals(
                 Optional.empty(),
                 check(
@@ -401,14 +401,10 @@ public class NativeLibrarySupportTest {
             if (provider.isEmpty()) {
                 continue;
             }
-            var hip = new java.util.HashSet<>(provider.get().nativeLibraryWeights(BackendId.CUDA));
-            if (family.equals("gemma4")) {
-                hip.remove(DataType.Q8_0);
-            }
-            if (family.equals("granite")) {
-                hip.remove(DataType.F16);
-            }
-            assertEquals(family, hip, provider.get().nativeLibraryWeights(BackendId.HIP));
+            assertEquals(
+                    family,
+                    provider.get().nativeLibraryWeights(BackendId.CUDA),
+                    provider.get().nativeLibraryWeights(BackendId.HIP));
         }
     }
 

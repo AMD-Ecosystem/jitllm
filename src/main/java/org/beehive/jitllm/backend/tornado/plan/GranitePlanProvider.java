@@ -17,7 +17,6 @@
  */
 package org.beehive.jitllm.backend.tornado.plan;
 
-import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport;
@@ -106,13 +105,6 @@ public final class GranitePlanProvider implements TornadoPlanProvider {
         if (BackendId.METAL.equals(backend)) {
             // Batched prefill attention and projections on Apple MLX (MlxPrefill).
             return Set.of(DataType.F16, DataType.Q8_0);
-        }
-        if (BackendId.HIP.equals(backend)) {
-            // F16's native prefill with an FP16 cache misses the FP32-cache comparison on an AMD
-            // Instinct MI300X (relative L2 0.0125 against 0.01).
-            Set<DataType> types = EnumSet.copyOf(TornadoSupportSets.F16_AND_NATIVE_QUANTIZED);
-            types.remove(DataType.F16);
-            return types;
         }
         return TornadoDevices.vendorLibraryBackend(backend)
                 ? TornadoSupportSets.F16_AND_NATIVE_QUANTIZED

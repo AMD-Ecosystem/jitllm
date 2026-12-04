@@ -120,11 +120,6 @@ public final class Qwen35PlanProvider implements TornadoPlanProvider {
      */
     @Override
     public Optional<String> fp16KeyValueUnsupported(Combination c) {
-        if (BackendId.HIP.equals(c.backend())) {
-            // On an AMD Instinct MI300X the batched prefill over the FP16 cache answers with a
-            // run of one token (Qwen35BatchedLifecycleAccelTest); over the FP32 cache it is right.
-            return Optional.of("the qwen35 layers keep an FP32 cache on HIP");
-        }
         return Optional.empty();
     }
 

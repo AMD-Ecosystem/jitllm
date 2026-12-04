@@ -217,10 +217,6 @@ public final class LlamaPlanProvider implements TornadoPlanProvider {
      */
     @Override
     public Optional<String> fp16KeyValueUnsupported(Combination c) {
-        if (c.weights() == DataType.Q4_0 && BackendId.HIP.equals(c.backend())) {
-            // FP16 against FP32 cache on an AMD Instinct MI300X: relative L2 0.069 against 0.01.
-            return Optional.of("the llama Q4_0 layers keep an FP32 cache on HIP");
-        }
         return Fp16KeyValueSupport.nvidiaDecodeLayers(asQ8_0Layers(c), true);
     }
 
