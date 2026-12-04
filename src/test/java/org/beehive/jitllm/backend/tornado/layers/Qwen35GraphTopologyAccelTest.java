@@ -1124,18 +1124,22 @@ public class Qwen35GraphTopologyAccelTest {
      */
     @Test
     public void theBatchedDeltaRuleScanIsSharedForThe128WideState() {
-        // The expectation below is CUDA's warp scan. Off CUDA this family's batched plan is not
-        // built at all on OpenCL (BatchPrefillSupport), and the grid it would take is untested.
+        // The expectation below is the warp scan of CUDA and HIP, which take it on a tensor-core
+        // device. This family's batched plan is not built at all on OpenCL (BatchPrefillSupport),
+        // and the grid it would take is untested.
         assumeTrue(
-                "the warp-scan grid is CUDA's",
-                org.beehive.jitllm.runtime.backend.BackendId.CUDA.equals(
-                        org.beehive.jitllm.backend.tornado.device.TornadoDevices.current()
-                                .backend()));
+                "the warp-scan grid is CUDA's and HIP's",
+                org.beehive.jitllm.backend.tornado.device.TornadoDevices.warpShuffleBackend(
+                                org.beehive.jitllm.backend.tornado.device.TornadoDevices.current()
+                                        .backend())
+                        && org.beehive.jitllm.backend.tornado.TensorCoreSupport
+                                .isTensorCoreCapableBackend());
         for (int stateSize : new int[] {64, 128}) {
             Qwen35Configuration config = config(TRUNK_LAYERS, HIDDEN, stateSize);
             GridScheduler scheduler = new GridScheduler();
             buildBatched(config, PREFILL_BATCH).updateGridScheduler(scheduler);
-            // On CUDA the 128-wide state takes the warp-per-column scan: a warp per column in
+            // On CUDA and HIP the 128-wide state takes the warp-per-column scan: a warp per column
+            // in
             // 128-lane groups; the 64-wide one keeps the per-lane scan in 128-lane groups.
             int expectedLocal = 128;
             long expectedGlobal = (long) VALUE_HEADS * stateSize * (stateSize == 128 ? 32 : 1);

@@ -215,10 +215,12 @@ public final class TornadoDevices {
      *
      * <p>On HIP every warp-level family is granted: TornadoVM lowers {@code simdShuffleDown} and
      * the other 32-lane warp operations on both wavefront sizes (two 32-lane halves of a 64-wide
-     * wavefront on CDNA), and {@code dp4a} to the packed dot-product instruction, and the
-     * CPU-parity gates check each family there. The matrix-core families are granted by
-     * architecture only, because a kernel with MMA intrinsics fails to compile on a GPU without
-     * matrix cores.
+     * wavefront on CDNA), and the CPU-parity gates check each family there. {@code dp4a} is a plain
+     * C helper in the generated source, which the device compiler turns into the packed dot-product
+     * instruction where the GPU has one ({@code v_dot4c_i32_i8} on gfx908 through gfx950, {@code
+     * v_dot4_i32_iu8} on gfx11 and gfx12) and leaves as scalar multiplies where it has none
+     * (gfx900, gfx1010), correct either way. The matrix-core families are granted by architecture
+     * only, because a kernel with MMA intrinsics fails to compile on a GPU without matrix cores.
      */
     static DeviceCapabilities capabilitiesOf(
             TornadoVMBackendType type,

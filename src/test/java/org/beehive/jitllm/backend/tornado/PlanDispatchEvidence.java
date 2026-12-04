@@ -628,12 +628,12 @@ public final class PlanDispatchEvidence {
     // @formatter:on
     /**
      * The decode attention this backend is meant to select for a {@code qwen35} FP16 cache:
-     * split-KV on CUDA ({@link #assertQwen35SplitKvAttention}), the lane-cooperative 256-wide
-     * split-KV kernels on Metal ({@link #assertQwen35LaneHead256Attention}), the single-workgroup
-     * per-head kernel (an attention task and no combine) everywhere else.
+     * split-KV on CUDA and HIP ({@link #assertQwen35SplitKvAttention}), the lane-cooperative
+     * 256-wide split-KV kernels on Metal ({@link #assertQwen35LaneHead256Attention}), the
+     * single-workgroup per-head kernel (an attention task and no combine) everywhere else.
      */
     public static void assertQwen35DecodeAttentionForBackend(GridScheduler scheduler) {
-        if (org.beehive.jitllm.runtime.backend.BackendId.CUDA.equals(
+        if (org.beehive.jitllm.backend.tornado.device.TornadoDevices.warpShuffleBackend(
                 org.beehive.jitllm.backend.tornado.device.TornadoDevices.current().backend())) {
             assertQwen35SplitKvAttention(scheduler);
             return;

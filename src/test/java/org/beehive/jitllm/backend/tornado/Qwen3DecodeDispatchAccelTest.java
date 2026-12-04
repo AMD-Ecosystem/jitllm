@@ -55,10 +55,11 @@ import org.junit.Test;
  * <h2>Skip, or fail</h2>
  *
  * <p>This test <b>fails</b> rather than skips whenever it is on the configuration the decode
- * numbers were taken on: the CUDA backend with the Qwen3-0.6B FP16 fixture present. Revoking {@code
- * SHUFFLE_REDUCED_FP16_GEMV}, or removing either selection, is a failure there and not a quiet
- * pass. It skips only for a genuinely unsupported environment — a missing fixture, or a backend
- * that is not the one this claim is about — and says which.
+ * numbers were taken on, the CUDA backend with the Qwen3-0.6B FP16 fixture present, and on HIP,
+ * which grants the same reduction. Revoking {@code SHUFFLE_REDUCED_FP16_GEMV}, or removing either
+ * selection, is a failure there and not a quiet pass. It skips only for a genuinely unsupported
+ * environment — a missing fixture, or a backend that is not the one this claim is about — and says
+ * which.
  *
  * <p>That distinction is the point. An earlier version assumed the capability was granted and then
  * asserted the same thing, so a build with the grant removed reported success by skipping.
@@ -111,12 +112,13 @@ public class Qwen3DecodeDispatchAccelTest {
             // Resolving the device initializes the backend, so it has to happen with the GPU
             // property already set; that is why this is here and not beside the fixture check.
             BackendId backend = TornadoDevices.current().id().backend();
-            boolean designatedConfiguration = BackendId.CUDA.equals(backend);
+            boolean designatedConfiguration = TornadoDevices.warpShuffleBackend(backend);
             assumeTrue(
                     "this runs on the "
                             + backend
                             + " backend; the decode selection this asserts is a claim about CUDA,"
-                            + " where it was measured, so there is nothing to check here",
+                            + " where it was measured, and HIP, which grants the same reduction, so"
+                            + " there is nothing to check here",
                     designatedConfiguration);
 
             Options options =
@@ -163,9 +165,8 @@ public class Qwen3DecodeDispatchAccelTest {
 
                 // --- the policy is in force on the configuration it was measured on ---------
                 assertTrue(
-                        "this is the CUDA backend with the Qwen3 FP16 fixture present, which is"
-                                + " the configuration the decode numbers were taken on, so the"
-                                + " shuffle-reduced FP16 GEMV preference must hold here. It does not:"
+                        "this is the CUDA or HIP backend with the Qwen3 FP16 fixture present, where"
+                                + " the shuffle-reduced FP16 GEMV preference must hold. It does not:"
                                 + " either the capability grant or the policy has been changed",
                         Fp16GemvReductionPolicy.preferShuffleReduction());
 
