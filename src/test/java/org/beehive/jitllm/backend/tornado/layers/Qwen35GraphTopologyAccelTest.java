@@ -1139,8 +1139,7 @@ public class Qwen35GraphTopologyAccelTest {
             GridScheduler scheduler = new GridScheduler();
             buildBatched(config, PREFILL_BATCH).updateGridScheduler(scheduler);
             // On CUDA and HIP the 128-wide state takes the warp-per-column scan: a warp per column
-            // in
-            // 128-lane groups; the 64-wide one keeps the per-lane scan in 128-lane groups.
+            // in 128-lane groups; the 64-wide one keeps the per-lane scan in 128-lane groups.
             int expectedLocal = 128;
             long expectedGlobal = (long) VALUE_HEADS * stateSize * (stateSize == 128 ? 32 : 1);
             int found = 0;

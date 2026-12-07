@@ -2413,7 +2413,7 @@ public class Qwen35BatchPrefillLayers
             // Each dot product once, kept in the state's score scratch for the two later passes.
             // The span stride is the context capacity the scratch was sized to. The warp form
             // computes each dot product with one warp (a 256-wide head over 128 lanes, on the
-            // backend whose warp shuffle is verified — CUDA, the tensor-core guard; it
+            // backends whose warp shuffle is verified — CUDA and HIP, the tensor-core guard; it
             // reassociates the FP32 sum); the staged form reads keys through a transposed shared
             // tile whose lane mapping is written for a 128-lane workgroup; any other width keeps
             // the per-lane form.
@@ -2770,9 +2770,9 @@ public class Qwen35BatchPrefillLayers
 
         // The other scan: one lane per (value head, value column), same order.
         // The warp-per-column scan where the state is 128 wide and the backend's warp shuffle is
-        // the one verified correct (CUDA: the same guard as the tensor-core path; OpenCL compiles
-        // the shuffle and computes the wrong answer); else the shared-state scan for a 128-wide
-        // state; else the per-lane scan over the persistent state.
+        // one verified correct (CUDA and HIP: the same guard as the tensor-core path; OpenCL
+        // compiles the shuffle and computes the wrong answer); else the shared-state scan for a
+        // 128-wide state; else the per-lane scan over the persistent state.
         layer.task(
                 "ssm_delta_rule",
                 warpScan(headV)
@@ -3096,8 +3096,8 @@ public class Qwen35BatchPrefillLayers
 
     /**
      * Whether the batched attention's first pass is the warp-per-dot-product form: a 256-wide head
-     * over the 128-lane workgroup, on the backend whose warp shuffle is verified correct — CUDA,
-     * the tensor-core guard.
+     * over the 128-lane workgroup, on the backends whose warp shuffle is verified correct — CUDA
+     * and HIP, the tensor-core guard.
      */
     private static boolean warpAttention(int headDim) {
         return Qwen35BatchKernels.attentionWarpEligible(headDim, ATTENTION_LOCAL)
@@ -3106,7 +3106,7 @@ public class Qwen35BatchPrefillLayers
 
     /**
      * Whether the batched delta-rule scan is the warp-per-column form: a 128-wide state, on the
-     * backend whose warp shuffle is verified correct — CUDA, the tensor-core guard.
+     * backends whose warp shuffle is verified correct — CUDA and HIP, the tensor-core guard.
      */
     private static boolean warpScan(int stateDim) {
         return Qwen35BatchKernels.deltaWarpEligible(stateDim)
