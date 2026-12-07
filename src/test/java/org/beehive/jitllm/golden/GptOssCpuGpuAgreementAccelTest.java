@@ -17,6 +17,7 @@
  */
 package org.beehive.jitllm.golden;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assume.assumeTrue;
 
@@ -29,19 +30,21 @@ import org.junit.Test;
 /**
  * gpt-oss on the GPU against the host, on two prompts.
  *
- * <p>The host captures 64 greedy rows. The GPU then runs the same prompt three ways: teacher-forced
- * on the host's tokens, single-token and through the batched prefill, and free-running. The device
- * path quantizes activations to eight bits for its int8 GEMMs and the host does not, so the rows
- * are not expected to match closely; what must hold is:
+ * <p>The host captures {@link #ROWS} greedy rows. The GPU then runs the same prompt three ways:
+ * teacher-forced on the host's tokens, single-token and through the batched prefill, and
+ * free-running, and each capture must have all {@link #ROWS} rows. The device path quantizes
+ * activations to eight bits for its int8 GEMMs and the host does not, so the rows are not expected
+ * to match closely; what must hold is:
  *
  * <ul>
  *   <li>teacher-forced, the GPU picks the host's token at every step where the host's top two
- *       logits are more than {@link #NEAR_TIE} apart;
+ *       logits are at least {@link #NEAR_TIE} apart;
  *   <li>free-running, the first token where the GPU leaves the host's sequence, if any, is such a
  *       near tie on the host (the contexts are identical up to that step, so the rows compare).
  * </ul>
  *
- * <p>The worst relative L2 and cosine of the teacher-forced rows are printed, not bounded.
+ * <p>The worst relative L2 and cosine of the teacher-forced rows are printed, not bounded, and so
+ * is every step where the GPU's token differs from the host's, with the host's margin there.
  *
  * <p>Needs {@code gpt-oss-20b-MXFP4.gguf} (ggml-org/gpt-oss-20b-GGUF) under {@code
  * $JITLLM_TEST_MODELS}; skipped when it is absent.
@@ -51,7 +54,22 @@ public class GptOssCpuGpuAgreementAccelTest {
 
     private static final String FILE = "gpt-oss-20b-MXFP4.gguf";
 
-    /** A host top-1 margin below this, in logits, is a near tie either path may break. */
+    /**
+     * Rows per capture: {@link GoldenCapture#TOKENS} less one. gpt-oss's prompt opens with the
+     * token its state is seeded with, so the capture takes one off its budget for the seed, but the
+     * generation loop gpt-oss shares with Qwen3 feeds the whole prompt and stops after the budget
+     * less the prompt's length.
+     */
+    private static final int ROWS = GoldenCapture.TOKENS - 1;
+
+    /**
+     * A host top-1 margin below this, in logits, is a near tie either path may break. The device's
+     * eight-bit activations move the rows by a relative L2 of 0.11 to 0.18 against the host on
+     * these prompts; on an AMD Instinct MI300X the one step where the GPU's token differs is the
+     * golden prompt's step 13, at a host margin of 0.018, in all three GPU runs. 0.1 leaves about
+     * five times that. The smallest margin at which the GPU must agree is printed with each run; a
+     * failure at a margin just above 0.1 is more likely this noise than a defect.
+     */
     private static final float NEAR_TIE = 0.1f;
 
     private static final int BATCH = 128;
@@ -72,25 +90,25 @@ public class GptOssCpuGpuAgreementAccelTest {
         assumeTrue("no TornadoVM device", TupleInfo.acceleratorPresent());
 
         GoldenCapture.Result host = GoldenCapture.capture(model, false, null, 1, false, prompt);
+        assertEquals("host rows", ROWS, host.rows.size());
         List<Integer> tokens = host.tokenIds;
         GoldenCapture.Result forced = GoldenCapture.capture(model, true, tokens, 1, false, prompt);
         GoldenCapture.Result batched =
                 GoldenCapture.capture(model, true, tokens, BATCH, true, prompt);
         GoldenCapture.Result free = GoldenCapture.capture(model, true, null, 1, false, prompt);
+        assertEquals("free-running rows", ROWS, free.rows.size());
 
         assertTeacherForced("single-token", host, forced);
         assertTeacherForced("batched " + BATCH, host, batched);
 
         int agree = 0;
-        while (agree < tokens.size()
-                && agree < free.tokenIds.size()
-                && tokens.get(agree).equals(free.tokenIds.get(agree))) {
+        while (agree < ROWS && tokens.get(agree).equals(free.tokenIds.get(agree))) {
             agree++;
         }
         System.out.printf(
                 "[gpt-oss] free-running: %d of %d tokens agree before the first difference%n",
-                agree, tokens.size());
-        if (agree < Math.min(tokens.size(), free.tokenIds.size())) {
+                agree, ROWS);
+        if (agree < ROWS) {
             float gap = topTwoGap(host.rows.get(agree));
             System.out.printf(
                     "[gpt-oss] step %d: host %d, GPU %d, host top-2 gap %.4f%n",
@@ -107,20 +125,26 @@ public class GptOssCpuGpuAgreementAccelTest {
 
     private static void assertTeacherForced(
             String mode, GoldenCapture.Result host, GoldenCapture.Result gpu) {
-        int steps = Math.min(host.rows.size(), gpu.rows.size());
-        assertTrue(mode + ": no rows", steps > 0);
+        assertEquals(mode + " rows", ROWS, gpu.rows.size());
         int top1 = 0;
+        float closestRequired = Float.POSITIVE_INFINITY;
         double worstRelativeL2 = 0;
         double worstCosine = 1;
-        for (int s = 0; s < steps; s++) {
+        for (int s = 0; s < ROWS; s++) {
             float[] c = host.rows.get(s);
             float[] g = gpu.rows.get(s);
             int hostTop = argmax(c);
             int gpuTop = argmax(g);
+            float gap = topTwoGap(c);
+            if (gap >= NEAR_TIE) {
+                closestRequired = Math.min(closestRequired, gap);
+            }
             if (hostTop == gpuTop) {
                 top1++;
             } else {
-                float gap = topTwoGap(c);
+                System.out.printf(
+                        "[gpt-oss] %s step %d: host %d, GPU %d, host top-2 gap %.4f%n",
+                        mode, s, hostTop, gpuTop, gap);
                 assertTrue(
                         mode
                                 + ": step "
@@ -150,8 +174,8 @@ public class GptOssCpuGpuAgreementAccelTest {
         }
         System.out.printf(
                 "[gpt-oss] %s teacher-forced: top-1 %d/%d, worst relative L2 %.4f, worst cosine"
-                        + " %.6f%n",
-                mode, top1, steps, worstRelativeL2, worstCosine);
+                        + " %.6f, smallest host margin that must agree %.4f%n",
+                mode, top1, ROWS, worstRelativeL2, worstCosine, closestRequired);
     }
 
     private static int argmax(float[] v) {
