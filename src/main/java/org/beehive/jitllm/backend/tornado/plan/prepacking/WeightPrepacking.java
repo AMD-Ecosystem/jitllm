@@ -30,7 +30,9 @@ import org.beehive.jitllm.backend.tornado.plan.TornadoPlanProvider;
 import org.beehive.jitllm.backend.tornado.tensor.TornadoTensor;
 import org.beehive.jitllm.inference.weights.tornado.TornadoWeights;
 import org.beehive.jitllm.runtime.backend.BackendId;
+import org.beehive.jitllm.runtime.backend.DeviceCapabilities;
 import org.beehive.jitllm.runtime.backend.DeviceCapability;
+import org.beehive.jitllm.runtime.model.ArchitectureId;
 import org.beehive.jitllm.runtime.policy.ExecutionPolicy;
 import org.beehive.jitllm.runtime.tensor.DataType;
 import org.beehive.jitllm.runtime.tensor.Shape;
@@ -70,6 +72,8 @@ public final class WeightPrepacking {
 
     /** Rows of the int8 prefill GEMM's block: a batched prefill's width must be a multiple. */
     private static final int GEMM_ROWS = 128;
+
+    private static final ArchitectureId GEMMA4 = ArchitectureId.of("gemma4");
 
     /** Selects no weight. */
     public static final WeightPrepacking NONE = new WeightPrepacking(Set.of());
@@ -130,7 +134,7 @@ public final class WeightPrepacking {
     public static Set<DataType> prepackedTypes(TornadoPlanProvider family, ExecutionPolicy policy) {
         Set<DataType> types = EnumSet.noneOf(DataType.class);
         for (DataType type : family.prepackableTypes(policy)) {
-            if (on(type, policy)) {
+            if (on(family, type, policy)) {
                 types.add(type);
             }
         }
@@ -145,7 +149,7 @@ public final class WeightPrepacking {
      * experiments force prepacking. Unset, prepacking is on where the device runs the prepacked
      * kernels and the prefill configuration suits them.
      */
-    private static boolean on(DataType type, ExecutionPolicy policy) {
+    private static boolean on(TornadoPlanProvider family, DataType type, ExecutionPolicy policy) {
         String property =
                 switch (type) {
                     case Q8_0 -> Q8_PROPERTY;
@@ -159,23 +163,30 @@ public final class WeightPrepacking {
         if (asked != null && !asked.isBlank()) {
             return Boolean.parseBoolean(asked);
         }
-        return deviceRunsPrepackedKernels(type) && prefillWidthFits(policy);
+        var device = TornadoDevices.current();
+        return deviceRunsPrepackedKernels(
+                        device.backend(), device.capabilities(), family.architecture(), type)
+                && prefillWidthFits(policy);
     }
 
     /**
-     * Whether the device runs the prepacked kernels for {@code type}: a CUDA device with
-     * packed-integer dot products and int8 tensor cores, or such a HIP device for Q8_0. On HIP the
-     * prepacked Q4_0 batched prefill misses Llama's CPU-parity bound (minimum cosine 0.99886
-     * against 0.9991, AMD Instinct MI300X) where the unpacked Q4_0 layers meet it, so Q4_0 stays
-     * unpacked there.
+     * Whether a device runs {@code family}'s prepacked kernels for {@code type}: a CUDA device with
+     * packed-integer dot products and int8 tensor cores, or such a HIP device for Q8_0 and for
+     * Gemma 4's Q4_0. On HIP the prepacked Q4_0 batched prefill misses Llama's CPU-parity bound
+     * (minimum cosine 0.99886 against 0.9991, AMD Instinct MI300X) where the unpacked Q4_0 layers
+     * meet it, so other families' Q4_0 stays unpacked there.
      */
-    private static boolean deviceRunsPrepackedKernels(DataType type) {
-        var device = TornadoDevices.current();
-        var capabilities = device.capabilities();
-        boolean backend =
-                BackendId.CUDA.equals(device.backend())
-                        || (BackendId.HIP.equals(device.backend()) && type == DataType.Q8_0);
-        return backend
+    static boolean deviceRunsPrepackedKernels(
+            BackendId backend,
+            DeviceCapabilities capabilities,
+            ArchitectureId family,
+            DataType type) {
+        boolean prepacks =
+                BackendId.CUDA.equals(backend)
+                        || (BackendId.HIP.equals(backend)
+                                && (type == DataType.Q8_0
+                                        || (type == DataType.Q4_0 && GEMMA4.equals(family))));
+        return prepacks
                 && capabilities.supports(DeviceCapability.PACKED_INTEGER_DOT)
                 && capabilities.supports(DeviceCapability.INT8_TENSOR_CORE_MMA);
     }

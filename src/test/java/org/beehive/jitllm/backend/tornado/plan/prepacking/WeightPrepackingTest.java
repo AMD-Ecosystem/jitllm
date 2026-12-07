@@ -26,12 +26,17 @@ import java.util.List;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.plan.Gemma4PlanProvider;
 import org.beehive.jitllm.backend.tornado.plan.LlamaPlanProvider;
+import org.beehive.jitllm.backend.tornado.plan.Qwen35PlanProvider;
 import org.beehive.jitllm.backend.tornado.tensor.FP32TornadoTensor;
 import org.beehive.jitllm.backend.tornado.tensor.Q4_0TornadoTensor;
 import org.beehive.jitllm.backend.tornado.tensor.Q4_1TornadoTensor;
 import org.beehive.jitllm.backend.tornado.tensor.Q8_0TornadoTensor;
 import org.beehive.jitllm.backend.tornado.tensor.TornadoTensor;
 import org.beehive.jitllm.inference.weights.tornado.LlamaTornadoWeights;
+import org.beehive.jitllm.runtime.backend.BackendId;
+import org.beehive.jitllm.runtime.backend.DeviceCapabilities;
+import org.beehive.jitllm.runtime.backend.DeviceCapability;
+import org.beehive.jitllm.runtime.model.ArchitectureId;
 import org.beehive.jitllm.runtime.policy.ExecutionPolicy;
 import org.beehive.jitllm.runtime.tensor.DataType;
 import org.beehive.jitllm.runtime.tensor.Shape;
@@ -193,6 +198,48 @@ public class WeightPrepackingTest {
         assertTrue(WeightPrepacking.prefillWidthFits(batched(1)));
         assertTrue(WeightPrepacking.prefillWidthFits(batched(384)));
         assertFalse(WeightPrepacking.prefillWidthFits(batched(64)));
+    }
+
+    @Test
+    public void hipPrepacksQ8_0AndGemma4Q4_0AsCudaDoes() {
+        DeviceCapabilities packed =
+                DeviceCapabilities.of(
+                        DeviceCapability.PACKED_INTEGER_DOT, DeviceCapability.INT8_TENSOR_CORE_MMA);
+        ArchitectureId gemma4 = new Gemma4PlanProvider().architecture();
+        ArchitectureId llama = new LlamaPlanProvider().architecture();
+        ArchitectureId qwen35 = new Qwen35PlanProvider().architecture();
+        for (ArchitectureId family : List.of(gemma4, llama, qwen35)) {
+            for (DataType type : List.of(DataType.Q8_0, DataType.Q4_0)) {
+                assertTrue(
+                        "CUDA " + family + " " + type,
+                        WeightPrepacking.deviceRunsPrepackedKernels(
+                                BackendId.CUDA, packed, family, type));
+            }
+            assertTrue(
+                    "HIP " + family + " Q8_0",
+                    WeightPrepacking.deviceRunsPrepackedKernels(
+                            BackendId.HIP, packed, family, DataType.Q8_0));
+            assertFalse(
+                    "no int8 tensor cores",
+                    WeightPrepacking.deviceRunsPrepackedKernels(
+                            BackendId.HIP,
+                            DeviceCapabilities.of(DeviceCapability.PACKED_INTEGER_DOT),
+                            family,
+                            DataType.Q8_0));
+        }
+        assertTrue(
+                "Gemma 4's Q4_0 takes CUDA's prepacked path on HIP",
+                WeightPrepacking.deviceRunsPrepackedKernels(
+                        BackendId.HIP, packed, gemma4, DataType.Q4_0));
+        assertFalse(
+                WeightPrepacking.deviceRunsPrepackedKernels(
+                        BackendId.HIP, packed, llama, DataType.Q4_0));
+        assertFalse(
+                WeightPrepacking.deviceRunsPrepackedKernels(
+                        BackendId.HIP, packed, qwen35, DataType.Q4_0));
+        assertFalse(
+                WeightPrepacking.deviceRunsPrepackedKernels(
+                        BackendId.OPENCL, packed, gemma4, DataType.Q4_0));
     }
 
     @Test

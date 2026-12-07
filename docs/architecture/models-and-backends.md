@@ -163,12 +163,12 @@ non-MMA sibling is what the other backends run. On HIP it follows the GPU archit
 maps the intrinsics to (MFMA on CDNA, WMMA on RDNA 3, RDNA 4 and gfx1250), and any other AMD GPU, or one
 whose architecture cannot be read, runs the scalar kernels. The warp-shuffle families (the decode,
 split-KV, FP16 key/value and expert kernels written for CUDA's 32-lane warps) run on HIP as on CUDA:
-TornadoVM gives a 64-wide CDNA wavefront the same 32-lane warp semantics. Two packed-integer choices
-differ on HIP, each measured against the CPU on an AMD Instinct MI300X: Q4_0 weights are not
-prepacked (`WeightPrepacking`; Llama's batched Q4_0 parity reached minimum cosine 0.99886 against
-0.9991 prepacked), and Gemma 4's Q4_0 projections read unpacked weights (`Gemma4Q8_0FFNLayers`;
-7.0% of logits outside tolerance against a 5% budget packed, with the magnitude bounds met; CUDA's
-packed path misses the same budget, 6.3% on an NVIDIA H100).
+TornadoVM gives a 64-wide CDNA wavefront the same 32-lane warp semantics. One packed-integer choice
+differs on HIP, measured against the CPU on an AMD Instinct MI300X: Q4_0 weights are not prepacked
+(`WeightPrepacking`; Llama's batched Q4_0 parity reached minimum cosine 0.99886 against 0.9991
+prepacked), except Gemma 4's, which take CUDA's prepacked packed-integer path. On that path
+`Gemma4Q4_0ParityAccelTest` misses its 5% budget for logits outside tolerance on both backends
+(HIP 7.4% on the MI300X, CUDA 6.3% on an NVIDIA H100), with the magnitude bounds met on HIP.
 
 `SPLIT_KV_ATTENTION` is granted everywhere. The FP32 split-KV kernel gives each thread a
 128-float accumulator row in local memory, 34052 bytes for its 64-thread workgroups, and Apple

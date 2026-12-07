@@ -43,7 +43,6 @@ import org.beehive.jitllm.backend.tornado.tensor.TornadoTensor;
 import org.beehive.jitllm.inference.state.Gemma4State;
 import org.beehive.jitllm.inference.weights.tornado.Gemma4TornadoWeights;
 import org.beehive.jitllm.model.gemma4.Gemma4Configuration;
-import org.beehive.jitllm.runtime.backend.BackendId;
 import org.beehive.jitllm.runtime.backend.DeviceCapability;
 import org.beehive.jitllm.runtime.tensor.DataType;
 import uk.ac.manchester.tornado.api.GridScheduler;
@@ -231,13 +230,6 @@ public class Gemma4Q8_0FFNLayers
      */
     private boolean packedFor(int layerIndex) {
         DataType type = weights.wqLayered[layerIndex].dataType();
-        if (type == DataType.Q4_0 && BackendId.HIP.equals(TornadoDevices.target().backend())) {
-            // On HIP the packed Q4_0 projections miss the CPU-parity budget (7.0% of logits
-            // outside tolerance against 5%, AMD Instinct MI300X) where the unpacked ones meet it.
-            // The miss is not HIP's alone: CUDA's packed path misses the same budget (6.3%,
-            // NVIDIA H100).
-            return false;
-        }
         return (type == DataType.Q4_0
                         || type == DataType.Q8_0
                         || type == DataType.Q4_1
