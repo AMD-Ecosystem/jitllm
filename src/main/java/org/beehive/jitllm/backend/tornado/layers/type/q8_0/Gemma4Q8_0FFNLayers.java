@@ -234,6 +234,8 @@ public class Gemma4Q8_0FFNLayers
         if (type == DataType.Q4_0 && BackendId.HIP.equals(TornadoDevices.target().backend())) {
             // On HIP the packed Q4_0 projections miss the CPU-parity budget (7.0% of logits
             // outside tolerance against 5%, AMD Instinct MI300X) where the unpacked ones meet it.
+            // The miss is not HIP's alone: CUDA's packed path misses the same budget (6.3%,
+            // NVIDIA H100).
             return false;
         }
         return (type == DataType.Q4_0

@@ -167,7 +167,8 @@ TornadoVM gives a 64-wide CDNA wavefront the same 32-lane warp semantics. Two pa
 differ on HIP, each measured against the CPU on an AMD Instinct MI300X: Q4_0 weights are not
 prepacked (`WeightPrepacking`; Llama's batched Q4_0 parity reached minimum cosine 0.99886 against
 0.9991 prepacked), and Gemma 4's Q4_0 projections read unpacked weights (`Gemma4Q8_0FFNLayers`;
-7.0% of logits outside tolerance against a 5% budget packed, with the magnitude bounds met).
+7.0% of logits outside tolerance against a 5% budget packed, with the magnitude bounds met; CUDA's
+packed path misses the same budget, 6.3% on an NVIDIA H100).
 
 `SPLIT_KV_ATTENTION` is granted everywhere. The FP32 split-KV kernel gives each thread a
 128-float accumulator row in local memory, 34052 bytes for its 64-thread workgroups, and Apple
