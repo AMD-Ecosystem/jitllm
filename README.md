@@ -293,6 +293,14 @@ The build stages TornadoVM in `target/tornadovm`, with a JVM argument file per b
 launchers run it from there. To build and run against a TornadoVM SDK instead (a TornadoVM `develop`
 build, or HIP, which has no driver on Maven Central), point `TORNADOVM_HOME` at it and build with
 `./mvnw clean package -Dtornadovm.sdk`; the launchers then use the SDK (or pass `--tornadovm-sdk`).
+On an AMD GPU through HIP, with a TornadoVM SDK built with HIP ([development.md](docs/architecture/development.md#building-tornadovm))
+and ROCm:
+
+```bash
+export TORNADOVM_HOME=/path/to/tornadovm-sdk ROCM_PATH=/opt/rocm
+./mvnw clean package -DskipTests -Dtornadovm.sdk
+./jitllm run --gpu --hip -m model.gguf --prompt "Hello"
+```
 
 IDEs, building against TornadoVM `develop`, GraalVM native image and releases:
 [development.md](docs/architecture/development.md) and [native-image.md](docs/native-image.md).

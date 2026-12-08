@@ -76,7 +76,8 @@ Backends are `opencl`, `cuda`, `hip` and `metal`, comma-separable. A few things 
 - One SDK per (JDK, backend). A build overwrites the previous `dist/` for that tree.
 - **`BACKEND=hip` needs ROCm.** Set `ROCM_PATH` (and `HIP_PATH`) to the ROCm install before
   building and running. `TORNADO_CK_GPU_TARGETS=<gfx>` limits TornadoVM's Composable Kernel
-  attention library, the slowest part of the build, to the GPUs it will run on.
+  attention library, the slowest part of the build, to the GPUs it will run on, e.g.
+  `TORNADO_CK_GPU_TARGETS=gfx942 make BACKEND=opencl,hip` for an AMD Instinct MI300X.
 
 The SDK lands in `dist/tornadovm-<version>-<backend>-<platform>/tornadovm-<version>-<backend>`.
 Point `TORNADOVM_HOME` at it and put its `bin` on `PATH`.
@@ -103,7 +104,13 @@ choice is not auto-detected), or with `-Dtornadovm.sdk` from the SDK's `tornado-
 ```
 
 With `-Dtornadovm.sdk` the profile ranks the SDK's backends CUDA, then HIP, then OpenCL, so on an SDK
-built with HIP and OpenCL the gates run on the AMD GPU through HIP.
+built with HIP and OpenCL the gates run on the AMD GPU through HIP:
+
+```bash
+export TORNADOVM_HOME=/path/to/tornadovm-sdk ROCM_PATH=/opt/rocm
+./mvnw clean install -Dtornadovm.sdk
+./mvnw verify -Paccel-tests -Dtornadovm.sdk
+```
 
 IDEs (IntelliJ IDEA, VS Code, Eclipse) import the Maven project as it is: in a default build TornadoVM
 is ordinary `provided` dependencies, so code insight sees what `./mvnw package` compiles against. A
