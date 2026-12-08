@@ -124,7 +124,10 @@ record StartupSummary(
                             + (execution.mode().equals("continuous-batch-decode")
                                     ? " (batched prefill/decode)"
                                     : " (prefill)"));
-            row(out, "Native libraries", execution.nativeLibraries());
+            row(
+                    out,
+                    "Native libraries",
+                    nativeLibrariesLabel(execution.backend(), execution.nativeLibraries()));
             row(out, "CUDA graphs", execution.cudaGraphs() ? "on" : "off");
             row(out, "Staged transfers", execution.stagedTransfers() ? "on" : "off");
         } else {
@@ -168,6 +171,17 @@ record StartupSummary(
         row(out, "Ready to generate", milliseconds(readyNs));
         out.append("──────────────────────────────────────────────────────\n\n");
         return out.toString();
+    }
+
+    /**
+     * The plan names its vendor libraries cuBLAS and cuDNN on both CUDA and HIP, and other code
+     * compares against those names; on HIP the libraries underneath are hipBLAS and MIOpen.
+     */
+    static String nativeLibrariesLabel(String backend, String libraries) {
+        if (!"HIP".equals(backend)) {
+            return libraries;
+        }
+        return libraries.replace("cuBLAS", "hipBLAS").replace("cuDNN", "MIOpen");
     }
 
     private void printMemory(StringBuilder out) {

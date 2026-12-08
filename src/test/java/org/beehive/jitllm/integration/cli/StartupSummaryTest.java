@@ -127,6 +127,30 @@ public class StartupSummaryTest {
     }
 
     @Test
+    public void namesAmdLibrariesOnHip() {
+        String hip =
+                summary(
+                                new ExecutionInfo(
+                                        "HIP",
+                                        "test GPU",
+                                        "TornadoVM test",
+                                        "batch-prefill-decode",
+                                        32,
+                                        "FP16",
+                                        "FP16 tensor-core MMA",
+                                        "JIT kernels",
+                                        false,
+                                        false,
+                                        "cuBLAS, cuDNN (first-chunk attention)"))
+                        .render();
+        assertTrue(hip.contains("Native libraries      : hipBLAS, MIOpen (first-chunk attention)"));
+        assertFalse(hip.contains("cuBLAS"));
+        assertEquals("none", StartupSummary.nativeLibrariesLabel("HIP", "none"));
+        assertEquals("cuBLAS", StartupSummary.nativeLibrariesLabel("CUDA", "cuBLAS"));
+        assertEquals("MLX", StartupSummary.nativeLibrariesLabel("METAL", "MLX"));
+    }
+
+    @Test
     public void cpuDoesNotClaimGpuTimingsOrMemory() {
         String text =
                 summary(
