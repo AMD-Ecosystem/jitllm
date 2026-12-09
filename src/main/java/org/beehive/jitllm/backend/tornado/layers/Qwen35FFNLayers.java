@@ -2405,8 +2405,8 @@ public class Qwen35FFNLayers
     }
 
     /**
-     * Whether Q5_K projections without a residual run a warp per row: on CUDA, as LFM2's warp
-     * expert kernels ({@link Lfm2Layers#warpExperts}).
+     * Whether Q5_K projections without a residual run a warp per row: on CUDA and HIP, as LFM2's
+     * warp expert kernels ({@link Lfm2Layers#warpExperts}).
      */
     private static boolean warpQ5_K() {
         return Lfm2Layers.warpExperts();
