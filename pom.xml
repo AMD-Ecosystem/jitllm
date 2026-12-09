@@ -461,9 +461,8 @@
                                      (cuBLAS, cuDNN, MLX, NCCL) whatever the backend: with
                                      reuseForks=false surefire loads each test class in Maven's own JVM
                                      to scan it, and test classes name TornadoVM API and library
-                                     types. (With -Dtornadovm.sdk there is no TornadoVM on the class
-                                     path, and that scan fails for such classes, as it did before
-                                     builds took TornadoVM from Maven Central.) -->
+                                     types. (With -Dtornadovm.sdk the tornadovm-sdk profile adds the
+                                     SDK's tornado-* and tc-* jars to the class path for that scan.) -->
                             <classpathDependencyExcludes combine.self="override">
                                 <classpathDependencyExclude>io.github.beehive-lab:tornado-drivers-common</classpathDependencyExclude>
                                 <classpathDependencyExclude>io.github.beehive-lab:tornado-drivers-metal</classpathDependencyExclude>
