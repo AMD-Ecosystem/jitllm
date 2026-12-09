@@ -11,7 +11,7 @@ metadata:
 **A default jitllm build does not need an SDK**: `./mvnw package` fetches TornadoVM
 `tornadovm.release.version` from Maven Central and the launchers run it from `target/tornadovm`
 (see `build-n-run-engine`). An SDK is for `-Dtornadovm.sdk` builds, which compile against whatever
-SDK `TORNADOVM_HOME` points at (TornadoVM 8.1 on): when you need TornadoVM `develop` for APIs no
+SDK `TORNADOVM_HOME` points at (TornadoVM 8.2 on): when you need TornadoVM `develop` for APIs no
 release has yet, or HIP, which has no driver on Maven Central. A released SDK
 (`sdk install tornadovm`) needs no build. `scripts/tornadovm-dev.sh` prepares a `develop` SDK the way
 CI does.
