@@ -26,7 +26,7 @@
 
 One `.jar` runs the same model on **NVIDIA, Intel, AMD, and Apple Silicon**, from a laptop to an RTX 5090.
 
-Serve it behind an **OpenAI-compatible API**, embed it in **LangChain4j** or **Quarkus**, or run it from the CLI in one line.
+Serve it behind an **OpenAI-compatible API**, embed it in **LangChain4j**, **Quarkus** or **Spring AI**, or run it from the CLI in one line.
 
 </td>
 </tr>
@@ -40,7 +40,7 @@ Serve it behind an **OpenAI-compatible API**, embed it in **LangChain4j** or **Q
 - 🚀 **High performance.** Prompt processing on par with llama.cpp, from 1B models on a laptop GPU to 70B models split across several: tensor-core and SIMD-group kernels, CUDA graphs, and weights kept in their quantized form on the device.
 - 🟦 **Pure Java, all the way down.** Transformer kernels are written in Java and accelerated by TornadoVM — no CUDA C, no hand-written JNI. Debug and build with the toolchain you already have.
 - 🌍 **Write once, run on any GPU.** NVIDIA (CUDA), AMD (HIP or OpenCL), Intel (OpenCL), Apple Silicon (Metal). Backend is auto-detected (Metal on macOS, CUDA where NVIDIA's driver and CUDA toolkit are installed, otherwise OpenCL; HIP with a TornadoVM SDK built with it) — switch with a flag, not a rebuild.
-- 🔌 **Drop-in for the Java AI stack.** Official [LangChain4j](https://docs.langchain4j.dev/integrations/language-models/jitllm) model provider and [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/jitllm-chat-model.html) inference engine.
+- 🔌 **Drop-in for the Java AI stack.** Official [LangChain4j](https://docs.langchain4j.dev/integrations/language-models/jitllm) model provider and [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/jitllm-chat-model.html) inference engine, and a [Spring AI](spring-ai/README.md) chat model with a Spring Boot starter.
 - ⚡ **Built to serve.** OpenAI-compatible HTTP server (`jitllm serve`) with streaming, batched prefill on tensor cores (CUDA, HIP) and SIMD-group matrices (Metal), CUDA graphs, and models split across several GPUs.
 - 🧩 **Vendor libraries where they pay off.** cuBLAS and cuDNN on NVIDIA, hipBLAS and MIOpen on AMD, and MLX on Apple silicon run as TornadoVM library tasks inside the same execution plan, and NCCL moves data between GPUs; without them jitllm uses its own kernels.
 - 📦 **Many models, one runtime.** Qwen 3 to 3.8 (dense and MoE), Gemma 4, GLM-4.7 / 5.3-Flash, Kimi Linear, LFM2 / LFM2.5, Devstral, Granite, Llama 3, Mistral, Phi-3, DeepSeek-R1-Distill and more, from F16 down to 4-bit GGUF. See [Models](#models).
@@ -71,7 +71,7 @@ No TornadoVM SDK: jitllm, TornadoVM's runtime and the driver for your GPU are or
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>jitllm</artifactId>
-    <version>3.1.0-jdk22plus</version>
+    <version>3.1.1-jdk22plus</version>
 </dependency>
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
@@ -179,7 +179,14 @@ Per-backend support and multi-GPU splits: [models-and-backends.md](docs/architec
 ./jitllm chat  -m model.gguf --gpu                              # terminal conversation
 ./jitllm serve -m model.gguf --gpu --port 8080                  # OpenAI-compatible API on 127.0.0.1
 ./jitllm bench -m model.gguf --gpu --pp 512 --tg 128            # llama-bench-style pp/tg table
+./jitllm pull  unsloth/Qwen3-0.6B-GGUF:Q8_0                     # download from Hugging Face, print the path
 ```
+
+`-m` also takes a Hugging Face reference, `owner/repo[@revision][/file.gguf][:QUANT]`
+(`-m unsloth/Qwen3-0.6B-GGUF:Q8_0`): the file goes into the shared Hugging Face cache (`HF_HUB_CACHE`,
+default `~/.cache/huggingface/hub`), is checked against the SHA-256 the Hub publishes, resumes if
+interrupted, and is reused from there; `HF_HUB_OFFLINE=1` or `pull --offline` uses the cache only and
+`HF_TOKEN` opens gated repositories. A reference that matches several files lists them instead of picking one.
 
 The backend is picked for the machine: Metal on macOS, CUDA where NVIDIA's driver library (`libcuda`) and
 the CUDA toolkit's NVRTC (which compiles TornadoVM's CUDA kernels) are installed, otherwise OpenCL; `-v`
@@ -203,7 +210,7 @@ startup timings. `./jitllm COMMAND --help` lists every option.
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>jitllm</artifactId>
-    <version>3.1.0-jdk21</version>
+    <version>3.1.1-jdk21</version>
 </dependency>
 ```
 
@@ -212,7 +219,7 @@ startup timings. `./jitllm COMMAND --help` lists every option.
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>jitllm</artifactId>
-    <version>3.1.0-jdk22plus</version>
+    <version>3.1.1-jdk22plus</version>
 </dependency>
 ```
 
@@ -220,12 +227,12 @@ startup timings. `./jitllm COMMAND --help` lists every option.
 
 **JDK 21**:
 ```groovy
-implementation 'io.github.beehive-lab:jitllm:3.1.0-jdk21'
+implementation 'io.github.beehive-lab:jitllm:3.1.1-jdk21'
 ```
 
 **JDK 22+**:
 ```groovy
-implementation 'io.github.beehive-lab:jitllm:3.1.0-jdk22plus'
+implementation 'io.github.beehive-lab:jitllm:3.1.1-jdk22plus'
 ```
 <!-- DEPENDENCY-SNIPPETS:END -->
 
@@ -261,6 +268,17 @@ JitLLMChatModel model = JitLLMChatModel.builder()
         .maxTokens(2048)
         .onGPU(true)
         .build();
+```
+
+### Spring AI
+
+The [Spring AI integration](spring-ai/README.md) is released with jitllm:
+`io.github.beehive-lab:jitllm-spring-ai-spring-boot-starter` auto-configures a `ChatModel` from
+`spring.ai.jitllm.chat.*`.
+
+```properties
+spring.ai.jitllm.chat.model-url=hf://unsloth/Qwen3-0.6B-GGUF/Qwen3-0.6B-Q8_0.gguf
+spring.ai.jitllm.chat.on-gpu=true
 ```
 
 ## Large models and several GPUs

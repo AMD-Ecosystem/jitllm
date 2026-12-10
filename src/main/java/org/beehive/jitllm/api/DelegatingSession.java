@@ -24,6 +24,7 @@ import java.util.Set;
 import java.util.function.IntConsumer;
 import org.beehive.jitllm.inference.CancellableTokenConsumer;
 import org.beehive.jitllm.inference.sampler.Sampler;
+import org.beehive.jitllm.inference.sampler.SamplingParams;
 import org.beehive.jitllm.model.Model;
 import org.beehive.jitllm.model.format.ChatFormat;
 import org.beehive.jitllm.runtime.diagnostics.DiagnosticCode;
@@ -90,6 +91,17 @@ final class DelegatingSession implements GenerationSession {
      */
     private List<Integer> carriedHistory = List.of();
 
+    /** Prompt tokens the current request found already in the cache; for the timings. */
+    private int reusedPromptTokens;
+
+    /**
+     * Whether the last turn ended on a stop token. Only then is every retained token in the
+     * key/value cache: a turn cut short by {@code maxNewTokens}, a stop sequence or a cancellation
+     * ends with a sampled token the model has not consumed, and continuing from it resumes one
+     * position off. A conversation request after such a turn starts over.
+     */
+    private boolean lastTurnComplete = true;
+
     /**
      * How this session executes, resolved once at construction.
      *
@@ -117,7 +129,12 @@ final class DelegatingSession implements GenerationSession {
         this.gpu = gpu;
         this.contextLength = contextLength;
         this.lease = lease;
-        this.encoder = new ConversationEncoder(model, thinkingMode, reasoningEffort);
+        this.encoder =
+                new ConversationEncoder(
+                        model,
+                        thinkingMode,
+                        reasoningEffort,
+                        EmbeddedTemplateEncoder.forSession(model, owner.info().source()));
         this.executionPolicy = executionPolicy;
         // The runtime decides what this session owns: its own state and plan, or a borrowed
         // workspace and a shared program.
@@ -184,9 +201,64 @@ final class DelegatingSession implements GenerationSession {
                 false);
     }
 
+    /** Whether this session has checked its plan for performance cliffs. */
+    private boolean cliffsChecked;
+
+    /**
+     * Reports the performance cliffs this session's plan falls into, the first time it is about to
+     * generate. Only after the early returns: a request that returns without generating must not
+     * build, or fail to build, a plan.
+     */
+    private void checkCliffsOnce() {
+        if (cliffsChecked) {
+            return;
+        }
+        cliffsChecked = true;
+        org.beehive.jitllm.runtime.diagnostics.PerformanceCliffs.report(
+                org.beehive.jitllm.runtime.diagnostics.PerformanceCliffs.detect(
+                        org.beehive.jitllm.runtime.diagnostics.PerformanceCliffs.factsOf(
+                                prepare(), gpu, owner.storageOptions())));
+    }
+
     @Override
     public GenerationResult generate(GenerationRequest request) {
         ensureUsable();
+        org.beehive.jitllm.runtime.diagnostics.JitllmEvents.Generation event =
+                new org.beehive.jitllm.runtime.diagnostics.JitllmEvents.Generation();
+        event.begin();
+        GenerationResult result = null;
+        Throwable failure = null;
+        try {
+            result = generateUnrecorded(request);
+            return result;
+        } catch (RuntimeException | Error thrown) {
+            failure = thrown;
+            throw thrown;
+        } finally {
+            // Committed whether the call returned or threw, so a failed generation still shows
+            // on the timeline, with how long it ran before it failed.
+            event.end();
+            if (event.shouldCommit()) {
+                event.architecture = model.getModelType().name();
+                event.gpu = gpu;
+                if (result != null) {
+                    event.promptTokens = result.promptTokens();
+                    event.generatedTokens = result.generatedTokens();
+                    GenerationTimings t = result.timings();
+                    event.prefillNanos = t.prefill().toNanos();
+                    event.decodeNanos = t.decode().toNanos();
+                    event.decodeTokensPerSecond = t.generatedTokensPerSecond();
+                    event.finishReason = result.finishReason().name();
+                } else {
+                    event.finishReason = org.beehive.jitllm.runtime.diagnostics.JitllmEvents.ERROR;
+                    event.failure = String.valueOf(failure);
+                }
+                event.commit();
+            }
+        }
+    }
+
+    private GenerationResult generateUnrecorded(GenerationRequest request) {
 
         // Cancelled before it started: return without touching the session's state.
         CancellationToken cancellation = request.cancellation();
@@ -197,6 +269,34 @@ final class DelegatingSession implements GenerationSession {
                     0,
                     FinishReason.CANCELLED,
                     new GenerationTimings(Duration.ZERO, Duration.ZERO, 0, 0));
+        }
+
+        // Checked before the prompt is encoded or any history is consumed, so a refused request
+        // leaves the session as it found it.
+        SamplingParams sampling =
+                new SamplingParams(
+                        request.temperature(),
+                        request.topP(),
+                        request.topK(),
+                        request.minP(),
+                        request.repeatPenalty(),
+                        request.presencePenalty(),
+                        request.frequencyPenalty(),
+                        request.seed() != null ? request.seed() : System.nanoTime());
+        // Device-side argmax returns a token id and never shows the host the scores, so a
+        // processor here would be skipped without a word. Refuse instead. The session's policy is
+        // the one the generation loops and logits layers read, after DeviceSamplingSupport has
+        // sent a family that cannot sample on the device back to the host; the system property
+        // is neither.
+        if (!sampling.isPlain()
+                && executionPolicy.samplingResidency()
+                        == org.beehive.jitllm.runtime.policy.ExecutionPolicy.SamplingResidency
+                                .DEVICE) {
+            throw new IllegalArgumentException(
+                    DiagnosticCode.REQUEST_INVALID.prefix()
+                            + "topK, minP and the penalties need host sampling, but this session"
+                            + " samples on the device (-Djitllm.deviceSample=true or"
+                            + " SamplingResidency.DEVICE)");
         }
 
         boolean promptForm = request.messages() == null;
@@ -211,15 +311,13 @@ final class DelegatingSession implements GenerationSession {
                     new GenerationTimings(Duration.ZERO, Duration.ZERO, promptTokens.size(), 0));
         }
 
+        // The first generation is where a plan gets built; that is when its cliffs are reported.
+        checkCliffsOnce();
+
         // Consumed by this turn's prompt, or superseded by a conversation-form request.
         carriedHistory = List.of();
 
-        Sampler sampler =
-                Sampler.selectSampler(
-                        model.configuration().vocabularySize(),
-                        request.temperature(),
-                        request.topP(),
-                        request.seed() != null ? request.seed() : System.nanoTime());
+        Sampler sampler = Sampler.select(model.configuration().vocabularySize(), sampling);
 
         // Tool-aware stop handling is a consequence of attaching tools, never an independent
         // choice, and the facade never exposes a stop-token set [§6].
@@ -230,12 +328,16 @@ final class DelegatingSession implements GenerationSession {
                         model.tokenizer(),
                         model.chatFormat().displayFilter(model.tokenizer()),
                         stopTokens,
+                        request.stopSequences(),
                         request.onEvent(),
                         request.onToken());
-        // With a cancellation token, the loops can see it through the consumer they already take,
-        // and stop after the token being delivered (TokenGenerationLoop.cancellationRequested).
+        // With a cancellation token or stop sequences, the loops can see either through the
+        // consumer
+        // they already take, and stop after the token being delivered
+        // (TokenGenerationLoop.cancellationRequested). A completed stop sequence ends generation
+        // there instead of after maxNewTokens.
         var cancellable =
-                cancellation == null
+                cancellation == null && request.stopSequences().isEmpty()
                         ? null
                         : new CancellableTokenConsumer() {
                             private boolean cancelled;
@@ -247,7 +349,10 @@ final class DelegatingSession implements GenerationSession {
 
                             @Override
                             public boolean cancellationRequested() {
-                                cancelled = cancellation.isCancelled();
+                                if (events.stopSequenceHit()) {
+                                    return true;
+                                }
+                                cancelled = cancellation != null && cancellation.isCancelled();
                                 return cancelled;
                             }
 
@@ -297,6 +402,7 @@ final class DelegatingSession implements GenerationSession {
 
         boolean hitStopToken =
                 !responseTokens.isEmpty() && stopTokens.contains(responseTokens.getLast());
+        lastTurnComplete = hitStopToken;
         if (hitStopToken) {
             responseTokens.removeLast();
         }
@@ -323,17 +429,16 @@ final class DelegatingSession implements GenerationSession {
                         : position >= contextLength
                                 ? FinishReason.CONTEXT_FULL
                                 : FinishReason.MAX_TOKENS;
-        // A stop token still wins: the model had finished. A stop sequence found below wins too,
-        // since the answer had already ended there. Use the loop's observation, not the live
-        // flag: events.finish() can cancel from its final callback after decoding has ended.
+        // A stop token still wins: the model had finished. A stop sequence wins too, since the
+        // answer had already ended there. Use the loop's observation, not the live flag:
+        // events.finish() can cancel from its final callback after decoding has ended.
         if (!hitStopToken && cancellable != null && cancellable.wasCancelled()) {
             reason = FinishReason.CANCELLED;
         }
-
-        String truncated = applyStopSequences(completion, request.stopSequences());
-        if (truncated.length() < completion.length()) {
+        // The stream already ended the text where the stop sequence began; nothing past it was
+        // published.
+        if (events.stopSequenceHit()) {
             reason = FinishReason.STOP_SEQUENCE;
-            completion = truncated;
         }
 
         // Tool calls are extracted only when tools were supplied: a response that happens to
@@ -350,28 +455,8 @@ final class DelegatingSession implements GenerationSession {
                 promptTokens.size(),
                 responseTokens.size(),
                 reason,
-                timings(promptTokens.size(), responseTokens.size()),
+                timings(promptTokens.size(), responseTokens.size(), reusedPromptTokens),
                 toolCalls);
-    }
-
-    /**
-     * Stop sequences are applied to the produced text rather than used to halt generation. The
-     * result is the same text a caller would have got, at the cost of tokens that were generated
-     * and then discarded. (The loops can now stop early, through {@link CancellationToken};
-     * stopping on a sequence would additionally need the decoded text inside the loop.)
-     */
-    private static String applyStopSequences(String text, List<String> stopSequences) {
-        int cut = -1;
-        for (String stop : stopSequences) {
-            if (stop == null || stop.isEmpty()) {
-                continue;
-            }
-            int index = text.indexOf(stop);
-            if (index >= 0 && (cut < 0 || index < cut)) {
-                cut = index;
-            }
-        }
-        return cut < 0 ? text : text.substring(0, cut);
     }
 
     /**
@@ -380,13 +465,14 @@ final class DelegatingSession implements GenerationSession {
      * process-global, so a second session generating concurrently would overwrite these — one more
      * thing the engine tier fixes.
      */
-    private GenerationTimings timings(int promptTokens, int generatedTokens) {
+    private GenerationTimings timings(int promptTokens, int generatedTokens, int reused) {
         MetricsReport report = org.beehive.jitllm.auxiliary.RunMetrics.report();
         return new GenerationTimings(
                 Duration.ofNanos(report.valueOr(MetricKey.PREFILL_TIME, 0L)),
                 Duration.ofNanos(report.valueOr(MetricKey.DECODE_TIME, 0L)),
                 promptTokens,
-                generatedTokens);
+                generatedTokens,
+                reused);
     }
 
     /**
@@ -395,6 +481,8 @@ final class DelegatingSession implements GenerationSession {
      * and not per request.
      */
     private List<Integer> encodePrompt(GenerationRequest request) {
+        // A turn continues the session: everything it already holds is reused.
+        reusedPromptTokens = position;
         ChatFormat chatFormat = model.chatFormat();
         List<Integer> tokens = new ArrayList<>();
         tokens.addAll(carriedHistory);
@@ -513,15 +601,26 @@ final class DelegatingSession implements GenerationSession {
      */
     private List<Integer> encodeConversation(GenerationRequest request) {
         List<Integer> full = encoder.encode(request.messages(), request.tools());
+        reusedPromptTokens = 0;
         if (encodedContext.isEmpty()) {
             // Nothing retained: a fresh session, or one just reset. There is nothing to diverge
             // from and nothing to undo, so the sequence is left exactly as the model set it up.
             return full;
         }
+        if (!lastTurnComplete) {
+            resetForDivergence();
+            return full;
+        }
+        int retained = encodedContext.size();
         List<Integer> suffix = encodedContext.reusableSuffixOf(full);
         if (suffix != null) {
+            reusedPromptTokens = retained;
             return suffix;
         }
+        // Diverged: an edited turn, a different conversation, or history the template renders
+        // differently from what was generated. Rewinding to the shared part would need the seed
+        // token and position offset each generation loop uses, which differ between loops, so
+        // the whole input is fed again.
         resetForDivergence();
         return full;
     }
