@@ -119,9 +119,9 @@ public final class Fp16KeyValueSupport {
         }
         // CUDA, and OpenCL on an NVIDIA-class device, where the FP16 kernels were measured; Metal
         // above.
-        // TornadoVM's HIP backend runs the same FP16 kernels: on by default on RDNA4, where the
-        // parity gates pass, and elsewhere opt-in (-Djitllm.hip.fp16KeyValue=true); false turns
-        // them off on RDNA4.
+        // TornadoVM's HIP backend runs the same FP16 kernels: on by default on RDNA4 and CDNA3,
+        // where the parity gates pass, and elsewhere opt-in (-Djitllm.hip.fp16KeyValue=true);
+        // false turns them off there.
         boolean verifiedBackend =
                 BackendId.CUDA.equals(c.backend())
                         || (BackendId.OPENCL.equals(c.backend()) && c.nvidiaDevice())

@@ -23,8 +23,8 @@ import org.beehive.jitllm.runtime.backend.BackendId;
 /**
  * Whether plans are captured and replayed as CUDA graphs: on by default on the CUDA backend, off
  * with {@code -Djitllm.cudaGraphs=false} ({@code --no-cuda-graphs}); on TornadoVM's HIP backend,
- * which replays the same plans as HIP graphs, on by default on RDNA4 and elsewhere only with {@code
- * -Djitllm.cudaGraphs=true}; never on for OpenCL, Metal or a host-only run.
+ * which replays the same plans as HIP graphs, on by default on RDNA4 and CDNA3 and elsewhere only
+ * with {@code -Djitllm.cudaGraphs=true}; never on for OpenCL, Metal or a host-only run.
  */
 final class CudaGraphDefault {
 
@@ -52,7 +52,7 @@ final class CudaGraphDefault {
 
     /**
      * On TornadoVM's HIP backend the property decides when it is set; unset, replay is on where the
-     * device's defaults say so (RDNA4) and off elsewhere. Package-private for the unit test.
+     * device's defaults say so (RDNA4, CDNA3) and off elsewhere. Package-private for the unit test.
      */
     static boolean enabledOnHip(String property, boolean deviceDefault) {
         return property == null ? deviceDefault : Boolean.parseBoolean(property.trim());

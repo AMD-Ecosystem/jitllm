@@ -100,37 +100,44 @@ public class TornadoDevicesTest {
         assertEquals(-1, TornadoDevices.appleSiliconGeneration(null));
     }
 
-    /** The AMD gfx major is read from the HIP device's description, or is unknown. */
+    /** The AMD gfx version is read from the HIP device's description, or is unknown. */
     @Test
     public void theHipArchitectureComesFromTheDeviceDescription() {
-        assertEquals(
-                12, TornadoDevices.hipArchitectureMajor("id=0x1\nDevice version   : HIP 12.0\nx"));
-        assertEquals(9, TornadoDevices.hipArchitectureMajor("Device version : HIP 9.4"));
-        assertEquals(-1, TornadoDevices.hipArchitectureMajor("Device version : CUDA 12.0"));
-        assertEquals(-1, TornadoDevices.hipArchitectureMajor(""));
-        assertEquals(-1, TornadoDevices.hipArchitectureMajor(null));
+        assertEquals(120, TornadoDevices.hipArchitecture("id=0x1\nDevice version   : HIP 12.0\nx"));
+        assertEquals(94, TornadoDevices.hipArchitecture("Device version : HIP 9.4"));
+        assertEquals(90, TornadoDevices.hipArchitecture("Device version : HIP 9.0"));
+        assertEquals(-1, TornadoDevices.hipArchitecture("Device version : CUDA 12.0"));
+        assertEquals(-1, TornadoDevices.hipArchitecture(""));
+        assertEquals(-1, TornadoDevices.hipArchitecture(null));
     }
 
     /**
-     * RDNA4 gets every kernel family the parity gates pass with on the R9700; other AMD GPUs get
-     * none by default, so they run the scalar kernels.
+     * RDNA4 and CDNA3 get every kernel family the parity gates pass with on the R9700 and the
+     * MI300X; other AMD GPUs get none by default, so they run the scalar kernels.
      */
     @Test
-    public void onlyRdna4GetsTheHipDefaultGrants() {
-        var rdna4 = TornadoDevices.hipDefaultCapabilities(12);
-        assertTrue(rdna4.contains(DeviceCapability.TENSOR_CORE_MMA));
-        assertTrue(rdna4.contains(DeviceCapability.PACKED_INTEGER_DOT));
-        assertTrue(rdna4.contains(DeviceCapability.WARP_SHUFFLE));
-        assertTrue(rdna4.contains(DeviceCapability.SUBGROUP_SHUFFLE_32));
-        assertTrue(rdna4.contains(DeviceCapability.PACKED_HALF2_MATH));
-        assertTrue(rdna4.contains(DeviceCapability.SINGLE_PASS_RMS));
-        assertTrue(rdna4.contains(DeviceCapability.SHUFFLE_REDUCED_FP16_GEMV));
-        assertFalse(
-                "the int8 tensor-core family is not verified on AMD",
-                rdna4.contains(DeviceCapability.INT8_TENSOR_CORE_MMA));
-        assertTrue("RDNA3", TornadoDevices.hipDefaultCapabilities(11).isEmpty());
-        assertTrue("CDNA3", TornadoDevices.hipDefaultCapabilities(9).isEmpty());
+    public void onlyRdna4AndCdna3GetTheHipDefaultGrants() {
+        for (int architecture : new int[] {120, 94}) {
+            var granted = TornadoDevices.hipDefaultCapabilities(architecture);
+            String gfx = "gfx version " + architecture;
+            assertTrue(gfx, granted.contains(DeviceCapability.TENSOR_CORE_MMA));
+            assertTrue(gfx, granted.contains(DeviceCapability.PACKED_INTEGER_DOT));
+            assertTrue(gfx, granted.contains(DeviceCapability.WARP_SHUFFLE));
+            assertTrue(gfx, granted.contains(DeviceCapability.SUBGROUP_SHUFFLE_32));
+            assertTrue(gfx, granted.contains(DeviceCapability.PACKED_HALF2_MATH));
+            assertTrue(gfx, granted.contains(DeviceCapability.SINGLE_PASS_RMS));
+            assertTrue(gfx, granted.contains(DeviceCapability.SHUFFLE_REDUCED_FP16_GEMV));
+            assertFalse(
+                    "the int8 tensor-core family is not verified on AMD",
+                    granted.contains(DeviceCapability.INT8_TENSOR_CORE_MMA));
+            assertTrue(gfx, TornadoDevices.hipDefaultsApply(architecture));
+        }
+        assertTrue("RDNA3", TornadoDevices.hipDefaultCapabilities(110).isEmpty());
+        assertTrue("CDNA4", TornadoDevices.hipDefaultCapabilities(95).isEmpty());
+        assertTrue("CDNA2", TornadoDevices.hipDefaultCapabilities(90).isEmpty());
         assertTrue("unknown", TornadoDevices.hipDefaultCapabilities(-1).isEmpty());
+        assertFalse("RDNA3", TornadoDevices.hipDefaultsApply(110));
+        assertFalse("unknown", TornadoDevices.hipDefaultsApply(-1));
     }
 
     /**

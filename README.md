@@ -197,18 +197,19 @@ the CUDA toolkit's NVRTC (which compiles TornadoVM's CUDA kernels) are installed
 says which and why. `--cuda`, `--opencl` or `--metal` picks one explicitly. HIP (AMD GPUs) needs a
 TornadoVM SDK built with it (`--hip --tornadovm-sdk`, see [Building from source](#building-from-source)):
 TornadoVM compiles its kernels with hipRTC, so `ROCM_PATH` must name a ROCm 7 install. On RDNA4 GPUs
-(gfx12, such as the Radeon AI PRO R9700) the tensor-core, packed-integer and shuffle kernels, the FP16 KV
-cache and HIP graph replay are on by default; `-Djitllm.hip.capabilities=a,b,...` replaces the kernel set
-(empty for none), `--fp32-kv-cache` keeps an FP32 cache and `--no-cuda-graphs` turns graph replay off. On
+(gfx12, such as the Radeon AI PRO R9700) and CDNA3 GPUs (gfx940 to gfx942, such as the Instinct MI300X)
+the tensor-core, packed-integer and shuffle kernels, the FP16 KV cache and HIP graph replay are on by
+default; `-Djitllm.hip.capabilities=a,b,...` replaces the kernel set (empty for none), `--fp32-kv-cache`
+keeps an FP32 cache and `--no-cuda-graphs` turns graph replay off. On
 other AMD GPUs the scalar kernels run and the KV cache is FP32 (`--fp32-kv-cache`), as on OpenCL on a
 non-NVIDIA GPU. `-v` prints the run configuration, memory plan and startup timings. `./jitllm COMMAND --help` lists every option.
 
 The HIP options, set as JVM properties (for example `JAVA_TOOL_OPTIONS="-Djitllm.hip.fp16KeyValue=false"`):
 
-| Option | On RDNA4 | Elsewhere | What it does |
+| Option | On RDNA4 and CDNA3 | Elsewhere | What it does |
 |---|---|---|---|
 | `-Djitllm.hip.capabilities=a,b,...` | all seven below | none | The kernel families the GPU runs; replaces the default set, empty for none. |
-| &nbsp;&nbsp;`tensor-core-mma` | on | off | FP16 matrix-core (WMMA) kernels for batched prefill. |
+| &nbsp;&nbsp;`tensor-core-mma` | on | off | FP16 matrix-core (WMMA on RDNA4, MFMA on CDNA3) kernels for batched prefill. |
 | &nbsp;&nbsp;`packed-integer-dot` | on | off | Q8 activations with packed 4×int8 dot products for quantized weights. |
 | &nbsp;&nbsp;`warp-shuffle` | on | off | Warp-shuffle reductions in GEMV, attention and the Qwen3.5 delta-rule scan. |
 | &nbsp;&nbsp;`subgroup-shuffle-32` | on | off | The fused Q/K/V projection reduced with a 32-lane butterfly. |
