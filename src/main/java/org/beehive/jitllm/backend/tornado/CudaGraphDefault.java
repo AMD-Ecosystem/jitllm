@@ -22,10 +22,9 @@ import org.beehive.jitllm.runtime.backend.BackendId;
 
 /**
  * Whether plans are captured and replayed as CUDA graphs: on by default on the CUDA backend, off
- * with {@code -Djitllm.cudaGraphs=false} ({@code --no-cuda-graphs}), and never on for OpenCL, Metal
- * or a host-only run, which have no CUDA graphs. On the HIP backend, where TornadoVM captures the
- * same plans as HIP graphs, only when asked for with {@code -Djitllm.cudaGraphs=true} ({@code
- * --cuda-graphs}).
+ * with {@code -Djitllm.cudaGraphs=false} ({@code --no-cuda-graphs}); on TornadoVM's HIP backend,
+ * which replays the same plans as HIP graphs, on by default on RDNA4 and elsewhere only with {@code
+ * -Djitllm.cudaGraphs=true}; never on for OpenCL, Metal or a host-only run.
  */
 final class CudaGraphDefault {
 
@@ -40,12 +39,23 @@ final class CudaGraphDefault {
         try {
             backend = TornadoDevices.target().backend();
         } catch (RuntimeException | LinkageError e) {
-            backend = BackendId.CPU;
+            backend = null;
         }
-        return enabled(
-                System.getProperty(PROPERTY),
-                BackendId.CUDA.equals(backend),
-                BackendId.HIP.equals(backend));
+        String property = System.getProperty(PROPERTY);
+        if (HIP.equals(backend)) {
+            return enabledOnHip(property, TornadoDevices.targetHipDefaultsApply());
+        }
+        return enabled(property, BackendId.CUDA.equals(backend));
+    }
+
+    private static final BackendId HIP = BackendId.of("hip");
+
+    /**
+     * On TornadoVM's HIP backend the property decides when it is set; unset, replay is on where the
+     * device's defaults say so (RDNA4) and off elsewhere. Package-private for the unit test.
+     */
+    static boolean enabledOnHip(String property, boolean deviceDefault) {
+        return property == null ? deviceDefault : Boolean.parseBoolean(property.trim());
     }
 
     /**
@@ -53,17 +63,6 @@ final class CudaGraphDefault {
      * Package-private for the unit test.
      */
     static boolean enabled(String property, boolean cuda) {
-        return enabled(property, cuda, false);
-    }
-
-    /**
-     * The setting for a property value ({@code null} when unset) on a CUDA, HIP or other backend.
-     * Package-private for the unit test.
-     */
-    static boolean enabled(String property, boolean cuda, boolean hip) {
-        if (cuda) {
-            return property == null || Boolean.parseBoolean(property.trim());
-        }
-        return hip && property != null && Boolean.parseBoolean(property.trim());
+        return cuda && (property == null || Boolean.parseBoolean(property.trim()));
     }
 }

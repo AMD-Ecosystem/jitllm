@@ -5,8 +5,10 @@
 ![Java 21](https://img.shields.io/badge/java-21-blue?logo=openjdk)
 ![Java 25](https://img.shields.io/badge/java-25-yellow?logo=openjdk)
 [![LangChain4j](https://img.shields.io/badge/LangChain4j-1.7.1+-purple?&logo=link&logoColor=white)](https://docs.langchain4j.dev/integrations/language-models/jitllm)
+[![Spring AI](https://img.shields.io/badge/Spring%20AI-2.1.0+-6DB33F?logo=spring&logoColor=white)](spring-ai/README.md)
 ![NVIDIA](https://img.shields.io/badge/CUDA-supported-76B900?logo=nvidia)
 ![OpenCL](https://img.shields.io/badge/OpenCL-supported-blue?logo=khronos)
+![AMD](https://img.shields.io/badge/HIP-AMD%20ROCm-ED1C24?logo=amd)
 ![Apple](https://img.shields.io/badge/Metal-Apple%20Silicon-black?logo=apple)
 [![Ask DeepWiki](https://img.shields.io/badge/Ask-DeepWiki-blue)](https://deepwiki.com/beehive-lab/jitllm)
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
@@ -22,9 +24,9 @@
 
 ### Think vLLM — but pure Java, and it runs on **any** GPU.
 
-**jitLLM** is a JVM-native LLM inference and serving engine. You write and ship plain Java; [**TornadoVM**](https://github.com/beehive-lab/TornadoVM) JIT-compiles the hot transformer kernels to **CUDA, HIP, OpenCL, or Apple Metal** at runtime — no JNI glue, no second toolchain, no native rebuild per GPU.
+**jitLLM** is a JVM-native LLM inference and serving engine. You write and ship plain Java; [**TornadoVM**](https://github.com/beehive-lab/TornadoVM) JIT-compiles the hot transformer kernels to **CUDA, OpenCL, HIP, or Apple Metal** at runtime — no JNI glue, no second toolchain, no native rebuild per GPU.
 
-One `.jar` runs the same model on **NVIDIA, Intel, AMD, and Apple Silicon**, from a laptop to an RTX 5090.
+One `.jar` runs the same model on **NVIDIA, Intel, AMD, and Apple Silicon**.
 
 Serve it behind an **OpenAI-compatible API**, embed it in **LangChain4j**, **Quarkus** or **Spring AI**, or run it from the CLI in one line.
 
@@ -39,10 +41,10 @@ Serve it behind an **OpenAI-compatible API**, embed it in **LangChain4j**, **Qua
 
 - 🚀 **High performance.** Prompt processing on par with llama.cpp, from 1B models on a laptop GPU to 70B models split across several: tensor-core and SIMD-group kernels, CUDA graphs, and weights kept in their quantized form on the device.
 - 🟦 **Pure Java, all the way down.** Transformer kernels are written in Java and accelerated by TornadoVM — no CUDA C, no hand-written JNI. Debug and build with the toolchain you already have.
-- 🌍 **Write once, run on any GPU.** NVIDIA (CUDA), AMD (HIP or OpenCL), Intel (OpenCL), Apple Silicon (Metal). Backend is auto-detected (Metal on macOS, CUDA where NVIDIA's driver and CUDA toolkit are installed, otherwise OpenCL; HIP with a TornadoVM SDK built with it) — switch with a flag, not a rebuild.
+- 🌍 **Write once, run on any GPU.** NVIDIA (CUDA), AMD (HIP, with a TornadoVM SDK built with it), Intel & AMD (OpenCL), Apple Silicon (Metal). Backend is auto-detected (Metal on macOS, CUDA where NVIDIA's driver and CUDA toolkit are installed, otherwise OpenCL) — switch with a flag, not a rebuild.
 - 🔌 **Drop-in for the Java AI stack.** Official [LangChain4j](https://docs.langchain4j.dev/integrations/language-models/jitllm) model provider and [Quarkus LangChain4j](https://docs.quarkiverse.io/quarkus-langchain4j/dev/jitllm-chat-model.html) inference engine, and a [Spring AI](spring-ai/README.md) chat model with a Spring Boot starter.
-- ⚡ **Built to serve.** OpenAI-compatible HTTP server (`jitllm serve`) with streaming, batched prefill on tensor cores (CUDA, HIP) and SIMD-group matrices (Metal), CUDA graphs, and models split across several GPUs.
-- 🧩 **Vendor libraries where they pay off.** cuBLAS and cuDNN on NVIDIA, hipBLAS and MIOpen on AMD, and MLX on Apple silicon run as TornadoVM library tasks inside the same execution plan, and NCCL moves data between GPUs; without them jitllm uses its own kernels.
+- ⚡ **Built to serve.** OpenAI-compatible HTTP server (`jitllm serve`) with streaming, batched prefill on tensor cores (CUDA) and SIMD-group matrices (Metal), CUDA graphs, and models split across several GPUs.
+- 🧩 **Vendor libraries where they pay off.** cuBLAS and cuDNN on NVIDIA and MLX on Apple silicon run as TornadoVM library tasks inside the same execution plan, and NCCL moves data between GPUs; without them jitllm uses its own kernels.
 - 📦 **Many models, one runtime.** Qwen 3 to 3.8 (dense and MoE), Gemma 4, GLM-4.7 / 5.3-Flash, Kimi Linear, LFM2 / LFM2.5, Devstral, Granite, Llama 3, Mistral, Phi-3, DeepSeek-R1-Distill and more, from F16 down to 4-bit GGUF. See [Models](#models).
 
 -----------
@@ -61,7 +63,7 @@ jbang jitllm@beehive-lab -m model.gguf -p "Explain GPU acceleration in one sente
 jbang app install jitllm@beehive-lab && jitllm -m model.gguf -p "Hello!"   # as a command
 ```
 
-It runs on CUDA, or Metal on Apple silicon; `--opencl` (or `--cuda`, `--metal`) picks another backend.
+It runs on CUDA, or Metal on Apple silicon; `--opencl` (or `--cuda`, `--metal`) picks another backend. HIP needs a TornadoVM SDK (see [Source build](#3-source-build)).
 
 ### 2. Maven Central only
 
@@ -71,17 +73,17 @@ No TornadoVM SDK: jitllm, TornadoVM's runtime and the driver for your GPU are or
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>jitllm</artifactId>
-    <version>3.1.1-jdk22plus</version>
+    <version>3.2.0-jdk22plus</version>
 </dependency>
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>tornado-runtime</artifactId>
-    <version>8.2.0-jdk22plus</version>
+    <version>8.3.0-jdk22plus</version>
 </dependency>
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>tornado-drivers-cuda</artifactId>   <!-- or tornado-drivers-metal, tornado-drivers-opencl -->
-    <version>8.2.0-jdk22plus</version>
+    <version>8.3.0-jdk22plus</version>
 </dependency>
 ```
 
@@ -179,6 +181,8 @@ Per-backend support and multi-GPU splits: [models-and-backends.md](docs/architec
 ./jitllm chat  -m model.gguf --gpu                              # terminal conversation
 ./jitllm serve -m model.gguf --gpu --port 8080                  # OpenAI-compatible API on 127.0.0.1
 ./jitllm bench -m model.gguf --gpu --pp 512 --tg 128            # llama-bench-style pp/tg table
+./jitllm bench serve --base-url http://127.0.0.1:8080 \
+    --num-prompts 32 --max-concurrency 4                        # load-test a running server
 ./jitllm pull  unsloth/Qwen3-0.6B-GGUF:Q8_0                     # download from Hugging Face, print the path
 ```
 
@@ -192,14 +196,45 @@ The backend is picked for the machine: Metal on macOS, CUDA where NVIDIA's drive
 the CUDA toolkit's NVRTC (which compiles TornadoVM's CUDA kernels) are installed, otherwise OpenCL; `-v`
 says which and why. `--cuda`, `--opencl` or `--metal` picks one explicitly. HIP (AMD GPUs) needs a
 TornadoVM SDK built with it (`--hip --tornadovm-sdk`, see [Building from source](#building-from-source)):
-TornadoVM compiles its kernels with hipRTC, so `ROCM_PATH` must name a ROCm 7 install. AMD GPUs with
-matrix cores (Instinct MI100 and newer, RDNA 3 and RDNA 4) run the tensor-core prefill kernels, with
-hipBLAS and MIOpen in place of cuBLAS and cuDNN. `-v` prints the run configuration, memory plan and
-startup timings. `./jitllm COMMAND --help` lists every option.
+TornadoVM compiles its kernels with hipRTC, so `ROCM_PATH` must name a ROCm 7 install. On RDNA4 GPUs
+(gfx12, such as the Radeon AI PRO R9700) the tensor-core, packed-integer and shuffle kernels, the FP16 KV
+cache and HIP graph replay are on by default; `-Djitllm.hip.capabilities=a,b,...` replaces the kernel set
+(empty for none), `--fp32-kv-cache` keeps an FP32 cache and `--no-cuda-graphs` turns graph replay off. On
+other AMD GPUs the scalar kernels run and the KV cache is FP32 (`--fp32-kv-cache`), as on OpenCL on a
+non-NVIDIA GPU. `-v` prints the run configuration, memory plan and startup timings. `./jitllm COMMAND --help` lists every option.
+
+The HIP options, set as JVM properties (for example `JAVA_TOOL_OPTIONS="-Djitllm.hip.fp16KeyValue=false"`):
+
+| Option | On RDNA4 | Elsewhere | What it does |
+|---|---|---|---|
+| `-Djitllm.hip.capabilities=a,b,...` | all seven below | none | The kernel families the GPU runs; replaces the default set, empty for none. |
+| &nbsp;&nbsp;`tensor-core-mma` | on | off | FP16 matrix-core (WMMA) kernels for batched prefill. |
+| &nbsp;&nbsp;`packed-integer-dot` | on | off | Q8 activations with packed 4×int8 dot products for quantized weights. |
+| &nbsp;&nbsp;`warp-shuffle` | on | off | Warp-shuffle reductions in GEMV, attention and the Qwen3.5 delta-rule scan. |
+| &nbsp;&nbsp;`subgroup-shuffle-32` | on | off | The fused Q/K/V projection reduced with a 32-lane butterfly. |
+| &nbsp;&nbsp;`packed-half2-math` | on | on | Paired FP16 multiplies in the FP16 kernels. |
+| &nbsp;&nbsp;`single-pass-rms` | on | off | RMS norm in one task instead of two. |
+| &nbsp;&nbsp;`shuffle-reduced-fp16-gemv` | on | off | FP16 GEMV reduced with warp shuffles. |
+| `-Djitllm.hip.fp16KeyValue=true\|false` | `true` | `false` | FP16 KV cache; `--fp32-kv-cache` also keeps it FP32. |
+| `-Djitllm.cudaGraphs=true\|false` | `true` | `false` | Capture and replay plans as HIP graphs; `--no-cuda-graphs` turns it off. |
+| `-Dtornado.hip.graph.asyncLaunch=true` | off | off | Launch graphs without waiting for them. Needs a TornadoVM with [beehive-lab/TornadoVM#1433](https://github.com/beehive-lab/TornadoVM/pull/1433); TornadoVM 8.3.0 can replay a graph before its input is written. |
+| `-Djitllm.attention.laneWarps=N` | 16 | 16 | Warps per head and split in the 128-wide decode attention kernels (1 to 16). |
+| `-Djitllm.attention.splitKv.count=N` | 8 | 8 | Splits per head in the 256-wide decode attention kernels. |
+| `-Dtornado.hip.payloadAlignment=N` | 256 | 256 | TornadoVM's device-buffer payload alignment in bytes. |
+
+`jitllm bench serve` is a load generator for a running OpenAI-compatible server (`jitllm serve`, vLLM,
+llama.cpp), modelled on `vllm bench serve`: random, fixed or ShareGPT prompts (`--dataset-path`), a
+shared system prompt (`--shared-prefix-len`), Poisson arrivals (`--request-rate`, `--seed`) under
+`--max-concurrency`, and a report of throughput and TTFT/TPOT/ITL/E2EL mean, median and `--percentiles`,
+with goodput for `--goodput ttft:MS tpot:MS` and JSON from `--save-result`. It loads no model;
+`./jitllm bench serve --help` lists its options and
+[verification.md](docs/architecture/verification.md#serving-benchmark) how it measures.
 
 <p align="center"><img src="docs/inter-output.gif" alt="jitllm chat on an RTX 5090, with nvtop showing GPU use" width="800"></p>
 
-`jitllm serve` exposes `/v1/chat/completions`, `/v1/completions` and `/v1/models`, with streaming.
+`jitllm serve` exposes `/v1/chat/completions`, `/v1/completions` and `/v1/models`, with streaming,
+and Prometheus metrics on `GET /metrics` (vLLM's names under a `jitllm:` prefix; `--no-metrics` turns them off).
+[examples/prometheus](examples/prometheus/) runs Prometheus and a Grafana dashboard against it with one `docker compose up`.
 `--continuous-batching N` (experimental) decodes up to N requests together.
 
 ### Java
@@ -210,7 +245,7 @@ startup timings. `./jitllm COMMAND --help` lists every option.
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>jitllm</artifactId>
-    <version>3.1.1-jdk21</version>
+    <version>3.2.0-jdk21</version>
 </dependency>
 ```
 
@@ -219,7 +254,7 @@ startup timings. `./jitllm COMMAND --help` lists every option.
 <dependency>
     <groupId>io.github.beehive-lab</groupId>
     <artifactId>jitllm</artifactId>
-    <version>3.1.1-jdk22plus</version>
+    <version>3.2.0-jdk22plus</version>
 </dependency>
 ```
 
@@ -227,12 +262,12 @@ startup timings. `./jitllm COMMAND --help` lists every option.
 
 **JDK 21**:
 ```groovy
-implementation 'io.github.beehive-lab:jitllm:3.1.1-jdk21'
+implementation 'io.github.beehive-lab:jitllm:3.2.0-jdk21'
 ```
 
 **JDK 22+**:
 ```groovy
-implementation 'io.github.beehive-lab:jitllm:3.1.1-jdk22plus'
+implementation 'io.github.beehive-lab:jitllm:3.2.0-jdk22plus'
 ```
 <!-- DEPENDENCY-SNIPPETS:END -->
 
@@ -311,14 +346,6 @@ The build stages TornadoVM in `target/tornadovm`, with a JVM argument file per b
 launchers run it from there. To build and run against a TornadoVM SDK instead (a TornadoVM `develop`
 build, or HIP, which has no driver on Maven Central), point `TORNADOVM_HOME` at it and build with
 `./mvnw clean package -Dtornadovm.sdk`; the launchers then use the SDK (or pass `--tornadovm-sdk`).
-On an AMD GPU through HIP, with a TornadoVM SDK built with HIP ([development.md](docs/architecture/development.md#building-tornadovm))
-and ROCm:
-
-```bash
-export TORNADOVM_HOME=/path/to/tornadovm-sdk ROCM_PATH=/opt/rocm
-./mvnw clean package -DskipTests -Dtornadovm.sdk
-./jitllm run --gpu --hip -m model.gguf --prompt "Hello"
-```
 
 IDEs, building against TornadoVM `develop`, GraalVM native image and releases:
 [development.md](docs/architecture/development.md) and [native-image.md](docs/native-image.md).

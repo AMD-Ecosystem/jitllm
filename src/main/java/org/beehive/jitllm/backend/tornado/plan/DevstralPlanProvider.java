@@ -22,7 +22,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
 import org.beehive.jitllm.backend.tornado.TensorCoreSupport;
-import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.lowering.TornadoSupportSets;
 import org.beehive.jitllm.backend.tornado.memory.BatchPrefillWorkspace;
 import org.beehive.jitllm.backend.tornado.plan.components.SingleTokenForwardPlanComponents;
@@ -137,7 +136,7 @@ public final class DevstralPlanProvider implements TornadoPlanProvider {
      */
     @Override
     public Set<DataType> nativeLibraryWeights(BackendId backend) {
-        return TornadoDevices.vendorLibraryBackend(backend)
+        return BackendId.CUDA.equals(backend)
                 ? TornadoSupportSets.F16_AND_NATIVE_QUANTIZED
                 : Set.of();
     }

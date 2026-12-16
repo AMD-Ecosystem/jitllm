@@ -20,7 +20,6 @@ package org.beehive.jitllm.backend.tornado.plan;
 import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
-import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.layers.Lfm2BatchPrefillLayers;
 import org.beehive.jitllm.backend.tornado.memory.BatchPrefillWorkspace;
 import org.beehive.jitllm.backend.tornado.ops.Target;
@@ -106,7 +105,7 @@ public final class Lfm2PlanProvider implements TornadoPlanProvider {
      */
     @Override
     public Set<DataType> nativeLibraryWeights(BackendId backend) {
-        return TornadoDevices.vendorLibraryBackend(backend) ? Set.of(DataType.Q4_K) : Set.of();
+        return BackendId.CUDA.equals(backend) ? Set.of(DataType.Q4_K) : Set.of();
     }
 
     /** The batched prefill is the default on Metal, where its GEMMs are tuned. */

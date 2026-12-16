@@ -69,9 +69,7 @@ public class Qwen35PackedDecodeParityAccelTest extends CpuGpuParity {
         assumeTrue("environment absent: " + file, Files.isRegularFile(file));
         assumeTrue("environment absent: no accelerator", TupleInfo.acceleratorPresent());
         BackendId backend = TornadoDevices.current().backend();
-        assumeTrue(
-                "this runs on the " + backend + " backend",
-                TornadoDevices.warpShuffleBackend(backend));
+        assumeTrue("this runs on the " + backend + " backend", BackendId.CUDA.equals(backend));
         return file;
     }
 

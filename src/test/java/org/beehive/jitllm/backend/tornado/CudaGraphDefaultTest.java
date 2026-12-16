@@ -23,8 +23,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * CUDA graphs: on by default on CUDA, off when declined, on HIP only when asked for, never on
- * another backend.
+ * Graph replay: on by default on CUDA, off when declined, opt-in on HIP, never on another backend.
  */
 public class CudaGraphDefaultTest {
 
@@ -46,10 +45,16 @@ public class CudaGraphDefaultTest {
     }
 
     @Test
-    public void onHipOnlyWhenAskedFor() {
-        assertFalse(CudaGraphDefault.enabled(null, false, true));
-        assertFalse(CudaGraphDefault.enabled("false", false, true));
-        assertTrue(CudaGraphDefault.enabled("true", false, true));
-        assertFalse(CudaGraphDefault.enabled("true", false, false));
+    public void onByDefaultOnRdna4() {
+        assertTrue(CudaGraphDefault.enabledOnHip(null, true));
+        assertFalse(CudaGraphDefault.enabledOnHip("false", true));
+        assertTrue(CudaGraphDefault.enabledOnHip("true", true));
+    }
+
+    @Test
+    public void optInOnOtherAmdGpus() {
+        assertFalse(CudaGraphDefault.enabledOnHip(null, false));
+        assertFalse(CudaGraphDefault.enabledOnHip("false", false));
+        assertTrue(CudaGraphDefault.enabledOnHip("true", false));
     }
 }

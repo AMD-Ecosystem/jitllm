@@ -22,7 +22,6 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.Optional;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
-import org.beehive.jitllm.backend.tornado.ops.nativelib.nvidia.NativePrefillSupport;
 import org.beehive.jitllm.backend.tornado.plan.ExecutionMode;
 import org.beehive.jitllm.runtime.backend.BackendId;
 import org.beehive.jitllm.runtime.tensor.DataType;
@@ -208,6 +207,28 @@ public class NativeLibrarySupportTest {
                         .isPresent());
     }
 
+    @Test
+    public void qwen3AndLlamaBatchedPrefillIsAdmittedOnHipOtherFamiliesAreNot() {
+        assertEquals(
+                Optional.empty(),
+                check("qwen3", DataType.F16, ExecutionMode.BATCH_PREFILL_DECODE, BackendId.HIP, true));
+        assertEquals(
+                Optional.empty(),
+                check("qwen3", DataType.Q8_0, ExecutionMode.BATCH_PREFILL_DECODE, BackendId.HIP, true));
+        assertTrue(
+                check("qwen3", DataType.F16, ExecutionMode.BATCH_PREFILL_DECODE, BackendId.HIP, false)
+                        .isPresent());
+        assertEquals(
+                Optional.empty(),
+                check("llama", DataType.F16, ExecutionMode.BATCH_PREFILL_DECODE, BackendId.HIP, true));
+        assertEquals(
+                Optional.empty(),
+                check("llama", DataType.Q8_0, ExecutionMode.BATCH_PREFILL_DECODE, BackendId.HIP, true));
+        assertTrue(
+                check("mistral", DataType.F16, ExecutionMode.BATCH_PREFILL_DECODE, BackendId.HIP, true)
+                        .isPresent());
+    }
+
     // ── Metal: each provider declares what its MLX prefill implements ──────────
 
     @Test
@@ -359,90 +380,5 @@ public class NativeLibrarySupportTest {
         assertTrue(message, message.startsWith("[GPUL-CFG-002]"));
         assertTrue(message, message.contains("llama / F16 / STANDARD on cuda"));
         assertTrue(message, message.contains("Drop --with-native-libraries"));
-    }
-
-    // HIP: the same library tasks on hipBLAS and MIOpen.
-
-    @Test
-    public void hipAdmitsWhatCudaAdmitsOnTensorCores() {
-        assertEquals(
-                Optional.empty(),
-                check(
-                        "qwen3",
-                        DataType.F16,
-                        ExecutionMode.BATCH_PREFILL_DECODE,
-                        BackendId.HIP,
-                        true));
-        assertTrue(
-                "the native path needs a tensor-core device",
-                check(
-                                "qwen3",
-                                DataType.F16,
-                                ExecutionMode.BATCH_PREFILL_DECODE,
-                                BackendId.HIP,
-                                false)
-                        .isPresent());
-        for (String family :
-                new String[] {
-                    "llama",
-                    "qwen2",
-                    "qwen3",
-                    "qwen35",
-                    "gemma4",
-                    "granite",
-                    "mistral",
-                    "phi3",
-                    "devstral",
-                    "deepseek-r1-distill-qwen",
-                    "lfm2moe"
-                }) {
-            var provider =
-                    org.beehive.jitllm.backend.tornado.plan.TornadoPlanRegistry.provider(family);
-            if (provider.isEmpty()) {
-                continue;
-            }
-            assertEquals(
-                    family,
-                    provider.get().nativeLibraryWeights(BackendId.CUDA),
-                    provider.get().nativeLibraryWeights(BackendId.HIP));
-        }
-    }
-
-    @Test
-    public void hipLoadsHipBlasWithoutTheCudaSonameCheck() {
-        assertEquals(
-                Optional.empty(),
-                NativeLibrarySupport.libraryMissing(
-                        BackendId.HIP,
-                        () -> {
-                            throw new AssertionError("the cuBLAS soname is CUDA's question");
-                        },
-                        () -> true));
-        Optional<String> missing =
-                NativeLibrarySupport.libraryMissing(BackendId.HIP, () -> false, () -> false);
-        assertTrue(
-                missing.toString(), missing.orElse("").startsWith("hipBLAS could not be loaded"));
-    }
-
-    @Test
-    public void cudaChecksTheSonameBeforeLoadingCublas() {
-        Optional<String> soname =
-                NativeLibrarySupport.libraryMissing(BackendId.CUDA, () -> false, () -> true);
-        assertTrue(
-                soname.toString(),
-                soname.orElse("").startsWith(NativePrefillSupport.CUBLAS_LT_SONAME));
-        Optional<String> cublas =
-                NativeLibrarySupport.libraryMissing(BackendId.CUDA, () -> true, () -> false);
-        assertTrue(cublas.toString(), cublas.orElse("").startsWith("cuBLAS could not be loaded"));
-        assertEquals(
-                Optional.empty(),
-                NativeLibrarySupport.libraryMissing(BackendId.CUDA, () -> true, () -> true));
-    }
-
-    @Test
-    public void theInstallNoticeNamesTheBackendsLibraries() {
-        assertEquals("cuBLAS 12 and cuDNN 9", NativeLibrarySupport.installHint(BackendId.CUDA));
-        assertEquals("hipBLAS and MIOpen", NativeLibrarySupport.installHint(BackendId.HIP));
-        assertEquals("MLX (brew install mlx)", NativeLibrarySupport.installHint(BackendId.METAL));
     }
 }

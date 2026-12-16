@@ -201,22 +201,6 @@ public final class GoldenCapture {
             int prefillBatchSize,
             boolean separatePrefillPhase)
             throws Exception {
-        return capture(
-                ggufPath, useGpu, forcedTokens, prefillBatchSize, separatePrefillPhase, PROMPT);
-    }
-
-    /**
-     * The same capture over another user message. Not for goldens, which are recorded against
-     * {@link #PROMPT}; for comparisons that run both paths live and want more than one prompt.
-     */
-    public static Result capture(
-            Path ggufPath,
-            boolean useGpu,
-            List<Integer> forcedTokens,
-            int prefillBatchSize,
-            boolean separatePrefillPhase,
-            String prompt)
-            throws Exception {
         assertHostLogitsAvailable();
 
         String previousPrefill = System.getProperty("jitllm.withPrefillDecode");
@@ -226,8 +210,7 @@ public final class GoldenCapture {
             System.setProperty("jitllm.prefillBatchSize", String.valueOf(prefillBatchSize));
         }
         try {
-            return captureWithCurrentPolicy(
-                    ggufPath, useGpu, forcedTokens, prefillBatchSize, prompt);
+            return captureWithCurrentPolicy(ggufPath, useGpu, forcedTokens, prefillBatchSize);
         } finally {
             restore("jitllm.withPrefillDecode", previousPrefill);
             restore("jitllm.prefillBatchSize", previousBatch);
@@ -243,18 +226,14 @@ public final class GoldenCapture {
     }
 
     private static Result captureWithCurrentPolicy(
-            Path ggufPath,
-            boolean useGpu,
-            List<Integer> forcedTokens,
-            int prefillBatchSize,
-            String prompt)
+            Path ggufPath, boolean useGpu, List<Integer> forcedTokens, int prefillBatchSize)
             throws Exception {
         Model model = ModelLoader.loadModel(ggufPath, CONTEXT_LENGTH, true, useGpu);
         State state =
                 prefillBatchSize > 1
                         ? State.withPrefillBatchSize(prefillBatchSize, () -> model.createNewState())
                         : model.createNewState();
-        List<Integer> promptTokens = promptTokens(model, prompt);
+        List<Integer> promptTokens = promptTokens(model);
 
         Result result = new Result();
         result.dim = model.configuration().dim();
@@ -455,18 +434,13 @@ public final class GoldenCapture {
 
     /** The prompt every capture feeds: the fixed user message and the assistant header. */
     static List<Integer> promptTokens(Model model) {
-        return promptTokens(model, PROMPT);
-    }
-
-    /** {@link #promptTokens(Model)} with another user message. */
-    static List<Integer> promptTokens(Model model, String prompt) {
         ChatFormat chatFormat = model.chatFormat();
         List<Integer> promptTokens = new ArrayList<>();
         if (model.shouldAddBeginOfText()) {
             promptTokens.add(chatFormat.getBeginOfText());
         }
         promptTokens.addAll(
-                chatFormat.encodeMessage(new ChatFormat.Message(ChatFormat.Role.USER, prompt)));
+                chatFormat.encodeMessage(new ChatFormat.Message(ChatFormat.Role.USER, PROMPT)));
         promptTokens.addAll(
                 chatFormat.encodeHeader(new ChatFormat.Message(ChatFormat.Role.ASSISTANT, "")));
         return promptTokens;

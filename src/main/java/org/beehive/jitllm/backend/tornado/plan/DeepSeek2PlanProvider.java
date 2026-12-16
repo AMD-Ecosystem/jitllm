@@ -20,7 +20,6 @@ package org.beehive.jitllm.backend.tornado.plan;
 import java.util.Optional;
 import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
-import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.plan.components.DeepSeek2PlanComponents;
 import org.beehive.jitllm.backend.tornado.plan.components.SingleTokenForwardPlanComponents;
 import org.beehive.jitllm.inference.state.DeepSeek2State;
@@ -73,23 +72,23 @@ public final class DeepSeek2PlanProvider implements TornadoPlanProvider {
         return stage;
     }
 
-    /** The batched prefill runs its projections and attention on tensor cores (CUDA or HIP). */
+    /** The batched prefill runs its projections and attention on CUDA tensor cores. */
     @Override
     public Optional<String> batchPrefillUnsupported(Combination c) {
-        return TornadoDevices.warpShuffleBackend(c.backend()) && c.tensorCores()
+        return BackendId.CUDA.equals(c.backend()) && c.tensorCores()
                 ? Optional.empty()
                 : Optional.of(
                         "the deepseek2 batched prefill runs its projections and"
-                                + " attention on CUDA or HIP tensor cores, which this device"
+                                + " attention on CUDA tensor cores, which this device"
                                 + " does not have");
     }
 
-    /** Every deepseek2 kernel reduces with warp shuffles, in every mode: CUDA and HIP. */
+    /** Every deepseek2 kernel is CUDA's: they reduce with warp shuffles, in every mode. */
     @Override
     public Optional<String> deviceUnsupported(BackendId backend) {
-        return TornadoDevices.warpShuffleBackend(backend)
+        return BackendId.CUDA.equals(backend)
                 ? Optional.empty()
-                : Optional.of("the deepseek2 layers are written for the CUDA and HIP backends");
+                : Optional.of("the deepseek2 layers are written for the CUDA backend");
     }
 
     /** Every stage's layers are built from a range, single-token and batched alike. */

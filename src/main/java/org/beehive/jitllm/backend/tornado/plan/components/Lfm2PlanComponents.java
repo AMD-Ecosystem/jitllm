@@ -36,6 +36,7 @@ import org.beehive.jitllm.inference.state.Lfm2State;
 import org.beehive.jitllm.inference.weights.tornado.Lfm2TornadoWeights;
 import org.beehive.jitllm.model.Model;
 import org.beehive.jitllm.model.lfm2.Lfm2Configuration;
+import org.beehive.jitllm.runtime.backend.BackendId;
 import org.beehive.jitllm.runtime.tensor.DataType;
 
 /**
@@ -85,13 +86,13 @@ public class Lfm2PlanComponents implements BatchPrefillDecodeForwardPlanComponen
 
             @Override
             protected boolean warpQ8_0Vocabulary() {
-                // CUDA and HIP: one warp per row instead of a workgroup per row.
-                return TornadoDevices.warpShuffleBackend(TornadoDevices.current().backend());
+                // CUDA: one warp per row instead of a workgroup per row.
+                return TornadoDevices.current().backend().equals(BackendId.CUDA);
             }
 
             @Override
             protected boolean warpQ6_KVocabulary() {
-                return TornadoDevices.warpShuffleBackend(TornadoDevices.current().backend());
+                return TornadoDevices.current().backend().equals(BackendId.CUDA);
             }
         };
     }

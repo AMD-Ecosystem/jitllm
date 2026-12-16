@@ -25,7 +25,6 @@ import java.util.Set;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport;
 import org.beehive.jitllm.backend.tornado.Fp16KeyValueSupport.Combination;
 import org.beehive.jitllm.backend.tornado.TensorCoreSupport;
-import org.beehive.jitllm.backend.tornado.device.TornadoDevices;
 import org.beehive.jitllm.backend.tornado.layers.BatchDecodeLayers;
 import org.beehive.jitllm.backend.tornado.layers.type.fp16.decode.LlamaFP16LayersBatchDecodeMMA;
 import org.beehive.jitllm.backend.tornado.lowering.TornadoSupportSets;
@@ -237,7 +236,7 @@ public final class LlamaPlanProvider implements TornadoPlanProvider {
 
     /**
      * MLX on Metal for F16, Q8_0 and Q4_0 as before, and no other quantized type until part 5
-     * (decision 2); cuBLAS on CUDA over every type decoded to FP16.
+     * (decision 2); cuBLAS on CUDA (hipBLAS on HIP) over every type decoded to FP16.
      */
     @Override
     public Set<DataType> nativeLibraryWeights(BackendId backend) {
@@ -245,7 +244,8 @@ public final class LlamaPlanProvider implements TornadoPlanProvider {
             // Batched prefill attention and projections on Apple MLX (MlxPrefill).
             return Set.of(DataType.F16, DataType.Q8_0, DataType.Q4_0);
         }
-        return TornadoDevices.vendorLibraryBackend(backend)
+        // On HIP the same GEMMs run on hipBLAS.
+        return BackendId.CUDA.equals(backend) || BackendId.HIP.equals(backend)
                 ? TornadoSupportSets.F16_AND_NATIVE_QUANTIZED
                 : Set.of();
     }

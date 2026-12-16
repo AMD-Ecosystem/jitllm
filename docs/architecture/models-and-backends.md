@@ -130,7 +130,8 @@ as a numerical result nobody can attribute.
 
 ## Backends
 
-`BackendId` is `CPU`, `CUDA`, `HIP`, `OPENCL` or `METAL`. CUDA, OpenCL, HIP
+`BackendId` is `CPU`, `CUDA`, `OPENCL` or `METAL`; a TornadoVM HIP device resolves to
+`BackendId.of("hip")`, which grants only the backend-neutral capabilities. CUDA, OpenCL, HIP
 and Metal are *TornadoVM* backends: capabilities of one jitllm backend, selected by which
 TornadoVM driver the JVM starts with, not separate jitllm backends.
 
@@ -153,27 +154,17 @@ scattered through the layer builders.
 | --- | --- |
 | `PACKED_HALF2_MATH` | packed FP16 pair arithmetic holds CPU parity here (all but OpenCL) |
 | `WARP_SHUFFLE` | warp-level shuffle reductions; granted to no device today |
-| `SHUFFLE_REDUCED_FP16_GEMV` | the shuffle-reduced FP16 matrix-vector kernels are correct (CUDA, HIP) |
+| `SHUFFLE_REDUCED_FP16_GEMV` | the shuffle-reduced FP16 matrix-vector kernels are correct (CUDA) |
 | `SUBGROUP_SHUFFLE_32` | 32-wide subgroup shuffle (Metal's SIMD32 reductions) |
-| `TENSOR_CORE_MMA` | FP16 tensor-core MMA kernels: CUDA, compute capability 8.0 and up; HIP on gfx908, gfx90a, gfx940-942, gfx950, gfx11, gfx1200/1201 and gfx1250 |
+| `TENSOR_CORE_MMA` | FP16 tensor-core MMA kernels: CUDA, compute capability 8.0 and up |
 | `INT8_TENSOR_CORE_MMA` | int8 tensor-core MMA kernels: the same devices |
-| `PACKED_INTEGER_DOT` | packed four-way integer dot products with shuffle reductions: CUDA, compute capability 6.1 and up; HIP |
+| `PACKED_INTEGER_DOT` | packed four-way integer dot products with shuffle reductions: CUDA, compute capability 6.1 and up |
 | `SPLIT_KV_ATTENTION` | split-KV flash attention |
-| `SINGLE_PASS_RMS` | single-pass RMS normalization (NVIDIA devices, HIP) |
+| `SINGLE_PASS_RMS` | single-pass RMS normalization (NVIDIA devices) |
 
 A capability that is withheld is withheld deliberately and is a divergence, not a bug:
-`TENSOR_CORE_MMA` is CUDA and HIP only because TornadoVM lowers the MMA intrinsics nowhere else; the
-non-MMA sibling is what the other backends run. On HIP it follows the GPU architecture, which
-`TornadoDevices` reads from TornadoVM's HIP device: those are the architectures TornadoVM's HIP compiler
-maps the intrinsics to (MFMA on CDNA, WMMA on RDNA 3, RDNA 4 and gfx1250), and any other AMD GPU, or one
-whose architecture cannot be read, runs the scalar kernels. The warp-shuffle families (the decode,
-split-KV, FP16 key/value and expert kernels written for CUDA's 32-lane warps) run on HIP as on CUDA:
-TornadoVM gives a 64-wide CDNA wavefront the same 32-lane warp semantics. One packed-integer choice
-differs on HIP, measured against the CPU on an AMD Instinct MI300X: Q4_0 weights are not prepacked
-(`WeightPrepacking`; Llama's batched Q4_0 parity reached minimum cosine 0.99886 against 0.9991
-prepacked), except Gemma 4's, which take CUDA's prepacked packed-integer path. On that path
-`Gemma4Q4_0ParityAccelTest` misses its 5% budget for logits outside tolerance on both backends
-(HIP 7.4% on the MI300X, CUDA 6.3% on an NVIDIA H100), with the magnitude bounds met on HIP.
+`TENSOR_CORE_MMA` is CUDA-only because the MMA kernels do not exist elsewhere — the non-MMA
+sibling is what the other backends run.
 
 `SPLIT_KV_ATTENTION` is granted everywhere. The FP32 split-KV kernel gives each thread a
 128-float accumulator row in local memory, 34052 bytes for its 64-thread workgroups, and Apple
@@ -323,26 +314,26 @@ assuming the CUDA result carries over.
 
 ## What each backend supports
 
-| Capability | CPU | CUDA | HIP | OpenCL | Metal |
-| --- | --- | --- | --- | --- | --- |
-| Model loading, device selection | yes | yes | yes | yes | yes |
-| `STANDARD` single-token decode | yes | yes | yes | yes | yes |
-| Sequential prefill/decode | yes | yes | yes | yes | yes |
-| Batched prefill/decode | yes | yes (tensor cores, every family; cuBLAS where installed) | yes (matrix cores, every family; hipBLAS where installed) | yes | yes (SIMD-group kernels, FP16 or FP32 cache; MLX where installed) |
-| FP16 key/value cache (the default) | yes | yes | yes ([matrix](kv-cache-support.md)) | NVIDIA-class devices | yes, except Gemma 4 Q4_0 ([matrix](kv-cache-support.md#metal)) |
-| F16 and Q8_0 weights | yes | yes | yes | yes | yes |
-| Q4_K / Q6_K device residency | n/a | yes | yes | yes | yes |
-| Q4_0 device residency (Llama) | n/a | yes | yes | yes | yes |
-| CPU-resident sampling | yes | yes | yes | yes | yes |
-| Device-resident sampling | n/a | yes | yes | yes | yes |
-| Shared KV pool and leases | yes | yes | yes | yes | yes |
-| Prefix caching | yes | yes | yes | yes | yes |
-| Compiled-program caching | n/a | yes | yes | yes | yes |
-| Lowered execution path under `auto` | n/a | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` |
-| `qwen35` (Qwen3.5 / 3.8) | yes | all three modes, Q4_0 and Q8_0 | all three modes, Q4_0 and Q8_0 | single-token and sequential prefill/decode, Q4_0; batched prefill refused | all three modes, Q4_0 and Q8_0 |
-| Conversations, tools, thinking control, streaming | yes | yes | yes | yes | yes |
-| Memory preflight confidence | n/a | `EXACT` | `EXACT` (CUDA's rule) | `EXACT` | capped at `CONSERVATIVE` |
-| Reset / close / multi-session | yes | yes | yes | yes | yes |
+| Capability | CPU | CUDA | OpenCL | Metal |
+| --- | --- | --- | --- | --- |
+| Model loading, device selection | yes | yes | yes | yes |
+| `STANDARD` single-token decode | yes | yes | yes | yes |
+| Sequential prefill/decode | yes | yes | yes | yes |
+| Batched prefill/decode | yes | yes (tensor cores, every family; cuBLAS where installed) | yes | yes (SIMD-group kernels, FP16 or FP32 cache; MLX where installed) |
+| FP16 key/value cache (the default) | yes | yes | NVIDIA-class devices | yes, except Gemma 4 Q4_0 ([matrix](kv-cache-support.md#metal)) |
+| F16 and Q8_0 weights | yes | yes | yes | yes |
+| Q4_K / Q6_K device residency | n/a | yes | yes | yes |
+| Q4_0 device residency (Llama) | n/a | yes | yes | yes |
+| CPU-resident sampling | yes | yes | yes | yes |
+| Device-resident sampling | n/a | yes | yes | yes |
+| Shared KV pool and leases | yes | yes | yes | yes |
+| Prefix caching | yes | yes | yes | yes |
+| Compiled-program caching | n/a | yes | yes | yes |
+| Lowered execution path under `auto` | n/a | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` | Llama/F16/`STANDARD` |
+| `qwen35` (Qwen3.5 / 3.8) | yes | all three modes, Q4_0 and Q8_0 | single-token and sequential prefill/decode, Q4_0; batched prefill refused | all three modes, Q4_0 and Q8_0 |
+| Conversations, tools, thinking control, streaming | yes | yes | yes | yes |
+| Memory preflight confidence | n/a | `EXACT` | `EXACT` | capped at `CONSERVATIVE` |
+| Reset / close / multi-session | yes | yes | yes | yes |
 
 Recorded external limitations, each with its named cause:
 

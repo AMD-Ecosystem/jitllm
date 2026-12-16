@@ -31,7 +31,7 @@ TornadoVM comes from one of two places, chosen by one switch:
 | Build | TornadoVM | Launchers run |
 | --- | --- | --- |
 | default (`tornadovm-central` profile) | `tornadovm.release.version` from Maven Central, on the build JDK's line, as `provided` dependencies | the copy the build stages in `target/tornadovm` |
-| `-Dtornadovm.sdk` (`tornadovm-sdk` profile) | the SDK at `TORNADOVM_HOME` (8.2 or newer, same JDK line), as named modules on javac's module path | that SDK |
+| `-Dtornadovm.sdk` (`tornadovm-sdk` profile) | the SDK at `TORNADOVM_HOME` (8.1 or newer, same JDK line), as named modules on javac's module path | that SDK |
 
 No TornadoVM SDK is needed for the default: since 8.x TornadoVM's drivers reach the GPU through the
 vendor's own library (libOpenCL, libcuda, Metal) with the foreign-function API, so the published jars
@@ -63,7 +63,7 @@ make BACKEND=cuda            # JDK 21 — the default target passes --jdk jdk21
 make jdk22plus BACKEND=cuda  # JDK 22+ — everything from 22 up is one profile
 ```
 
-Backends are `opencl`, `cuda`, `hip` and `metal`, comma-separable. A few things repay knowing:
+Backends are `opencl`, `cuda` and `metal`, comma-separable. A few things repay knowing:
 
 - **`make BACKEND=...` is the JDK 21 target.** It passes `--jdk jdk21`, and `bin/compile`
   refuses a `JAVA_HOME` that is not JDK 21 rather than compiling against one JVMCI shape
@@ -74,10 +74,6 @@ Backends are `opencl`, `cuda`, `hip` and `metal`, comma-separable. A few things 
   packagings, and the boot layer then refuses to start with
   `LayerInstantiationException: Package org.graalvm.graphio in both module ...`.
 - One SDK per (JDK, backend). A build overwrites the previous `dist/` for that tree.
-- **`BACKEND=hip` needs ROCm.** Set `ROCM_PATH` (and `HIP_PATH`) to the ROCm install before
-  building and running. `TORNADO_CK_GPU_TARGETS=<gfx>` limits TornadoVM's Composable Kernel
-  attention library, the slowest part of the build, to the GPUs it will run on, e.g.
-  `TORNADO_CK_GPU_TARGETS=gfx942 make BACKEND=opencl,hip` for an AMD Instinct MI300X.
 
 The SDK lands in `dist/tornadovm-<version>-<backend>-<platform>/tornadovm-<version>-<backend>`.
 Point `TORNADOVM_HOME` at it and put its `bin` on `PATH`.
@@ -101,15 +97,6 @@ choice is not auto-detected), or with `-Dtornadovm.sdk` from the SDK's `tornado-
 
 ```bash
 ./mvnw clean verify -Paccel-tests
-```
-
-With `-Dtornadovm.sdk` the profile ranks the SDK's backends CUDA, then HIP, then OpenCL, so on an SDK
-built with HIP and OpenCL the gates run on the AMD GPU through HIP:
-
-```bash
-export TORNADOVM_HOME=/path/to/tornadovm-sdk ROCM_PATH=/opt/rocm
-./mvnw clean install -Dtornadovm.sdk
-./mvnw verify -Paccel-tests -Dtornadovm.sdk
 ```
 
 IDEs (IntelliJ IDEA, VS Code, Eclipse) import the Maven project as it is: in a default build TornadoVM
