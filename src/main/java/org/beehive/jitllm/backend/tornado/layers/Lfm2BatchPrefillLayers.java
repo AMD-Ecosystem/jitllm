@@ -181,7 +181,10 @@ public class Lfm2BatchPrefillLayers implements BatchPrefillTransformerLayerTaskG
                         && TensorCoreSupport.isTensorCoreCapableBackend()
                         && config.expertHiddenDim() % 256 == 0
                         && config.dim() % 256 == 0;
-        this.fragmentExperts = mmaExperts && PrefillFragments.enabled();
+        // Not on matrix fragments (PrefillFragments, which only HIP turns on): there
+        // LFM2.5-24B-A2B's batched prefill returns wrong logits on RDNA3 and RDNA4, so LFM2 keeps
+        // the grouped tensor-core GEMMs that -Djitllm.prefill.fragments=false selects.
+        this.fragmentExperts = false;
         this.tiledRouter =
                 Lfm2Layers.shuffle32()
                         && batchSize % Lfm2BatchKernels.ROUTER_TILE_ROWS == 0
