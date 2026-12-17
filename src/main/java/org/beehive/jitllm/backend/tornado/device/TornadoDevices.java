@@ -175,11 +175,12 @@ public final class TornadoDevices {
      *       rather than by accident. The OpenCL backend is a separate matter: it compiles {@code
      *       KernelContext.simdShuffleDown} and computes the wrong answer, so it must never have
      *       this capability regardless of speed.
-     *   <li><b>tensor-core MMA</b> — CUDA from compute capability 8.0, and AMD RDNA4 and CDNA3
-     *       (below).
-     *   <li><b>AMD (HIP)</b> — by architecture: on RDNA4 (gfx12) and CDNA3 (gfx940 to gfx942) the
-     *       seven families of {@link #hipDefaultCapabilities}, which pass the CPU-parity gates on
-     *       the Radeon AI PRO R9700 and the Instinct MI300X; on other AMD GPUs none. {@code
+     *   <li><b>tensor-core MMA</b> — CUDA from compute capability 8.0, and the AMD GPUs below.
+     *   <li><b>AMD (HIP)</b> — by architecture: on RDNA4 (gfx12), CDNA3 (gfx940 to gfx942), CDNA4
+     *       (gfx950) and GPUs reporting HIP 11.0 (RDNA3: gfx1100, and gfx1101 and gfx1102, which
+     *       report the same version) the seven families of {@link #hipDefaultCapabilities}, which
+     *       pass the CPU-parity gates on the Radeon AI PRO R9700, the Instinct MI300X and MI355X
+     *       and the Radeon Pro W7800 (gfx1100); on other AMD GPUs none. {@code
      *       -Djitllm.hip.capabilities} replaces the set.
      *   <li><b>packed integer dot</b> — CUDA, where the {@code dp4a} path was measured <i>and</i>
      *       where the warp shuffle the packed kernels reduce with is correct. The instruction is
@@ -237,9 +238,9 @@ public final class TornadoDevices {
             // AMD GPUs through TornadoVM's HIP backend. The KernelContext MMA API lowers to MFMA
             // (CDNA) and WMMA (RDNA3/4), and shuffles keep a 32-lane warp on 64-lane wavefronts.
             // The grants are per architecture, given where the CPU-parity gates pass on the
-            // hardware: RDNA4 (gfx12, Radeon AI PRO R9700) and CDNA3 (gfx942, Instinct MI300X).
-            // Elsewhere none is given by default and the scalar kernels run, which are correct
-            // everywhere.
+            // hardware: RDNA4 (gfx12, Radeon AI PRO R9700), CDNA3 (gfx942, Instinct MI300X),
+            // CDNA4 (gfx950, Instinct MI355X) and RDNA3 (gfx1100, Radeon Pro W7800). Elsewhere none
+            // is given by default and the scalar kernels run, which are correct everywhere.
             // -Djitllm.hip.capabilities=a,b,... replaces the default set; an empty value grants
             // none.
             String granted = System.getProperty(HIP_CAPABILITIES_PROPERTY);
@@ -282,18 +283,30 @@ public final class TornadoDevices {
      */
     static final int HIP_CDNA3 = 94;
 
+    /** The gfx version of CDNA4 (gfx950), where the HIP defaults were verified on an MI355X. */
+    static final int HIP_CDNA4 = 95;
+
+    /**
+     * The gfx version RDNA3 reports (HIP 11.0), where the HIP defaults were verified on a Radeon
+     * Pro W7800 (gfx1100). gfx1101 and gfx1102 report the same version and were not tested.
+     */
+    static final int HIP_RDNA3 = 110;
+
     /**
      * Whether the HIP defaults apply to an AMD GPU of gfx version {@code architecture}
-     * (major*10+minor): RDNA4 and CDNA3.
+     * (major*10+minor): RDNA4, CDNA3, CDNA4 and RDNA3.
      */
     static boolean hipDefaultsApply(int architecture) {
-        return architecture / 10 == HIP_RDNA4 || architecture == HIP_CDNA3;
+        return architecture / 10 == HIP_RDNA4
+                || architecture == HIP_CDNA3
+                || architecture == HIP_CDNA4
+                || architecture == HIP_RDNA3;
     }
 
     /**
      * What an AMD GPU of gfx version {@code architecture} (major*10+minor) is granted by default:
-     * on RDNA4 and CDNA3, every kernel family the CPU-parity gates pass with on the Radeon AI PRO
-     * R9700 and the Instinct MI300X; elsewhere nothing.
+     * where {@link #hipDefaultsApply} holds, every kernel family the CPU-parity gates pass with on
+     * the GPUs named there; elsewhere nothing.
      */
     static Set<DeviceCapability> hipDefaultCapabilities(int architecture) {
         if (!hipDefaultsApply(architecture)) {
@@ -310,8 +323,9 @@ public final class TornadoDevices {
     }
 
     /**
-     * Whether the target device is an AMD GPU on which the HIP defaults apply: RDNA4 and CDNA3. The
-     * FP16 key/value cache and graph replay default on there, as the capabilities do.
+     * Whether the target device is an AMD GPU on which the HIP defaults apply (see {@link
+     * #hipDefaultsApply}). The FP16 key/value cache and graph replay default on there, as the
+     * capabilities do.
      */
     public static boolean targetHipDefaultsApply() {
         return hipDefaultsApply(HipArchitecture.VERSION);

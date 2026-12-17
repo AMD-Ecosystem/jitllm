@@ -105,6 +105,8 @@ public class TornadoDevicesTest {
     public void theHipArchitectureComesFromTheDeviceDescription() {
         assertEquals(120, TornadoDevices.hipArchitecture("id=0x1\nDevice version   : HIP 12.0\nx"));
         assertEquals(94, TornadoDevices.hipArchitecture("Device version : HIP 9.4"));
+        assertEquals(95, TornadoDevices.hipArchitecture("Device version : HIP 9.5"));
+        assertEquals(110, TornadoDevices.hipArchitecture("Device version : HIP 11.0"));
         assertEquals(90, TornadoDevices.hipArchitecture("Device version : HIP 9.0"));
         assertEquals(-1, TornadoDevices.hipArchitecture("Device version : CUDA 12.0"));
         assertEquals(-1, TornadoDevices.hipArchitecture(""));
@@ -112,12 +114,13 @@ public class TornadoDevicesTest {
     }
 
     /**
-     * RDNA4 and CDNA3 get every kernel family the parity gates pass with on the R9700 and the
-     * MI300X; other AMD GPUs get none by default, so they run the scalar kernels.
+     * RDNA4, CDNA3, CDNA4 and RDNA3 get every kernel family the parity gates pass with on the
+     * R9700, the MI300X, the MI355X and the W7800; other AMD GPUs get none by default, so they run
+     * the scalar kernels.
      */
     @Test
-    public void onlyRdna4AndCdna3GetTheHipDefaultGrants() {
-        for (int architecture : new int[] {120, 94}) {
+    public void onlyVerifiedAmdArchitecturesGetTheHipDefaultGrants() {
+        for (int architecture : new int[] {120, 94, 95, 110}) {
             var granted = TornadoDevices.hipDefaultCapabilities(architecture);
             String gfx = "gfx version " + architecture;
             assertTrue(gfx, granted.contains(DeviceCapability.TENSOR_CORE_MMA));
@@ -132,11 +135,11 @@ public class TornadoDevicesTest {
                     granted.contains(DeviceCapability.INT8_TENSOR_CORE_MMA));
             assertTrue(gfx, TornadoDevices.hipDefaultsApply(architecture));
         }
-        assertTrue("RDNA3", TornadoDevices.hipDefaultCapabilities(110).isEmpty());
-        assertTrue("CDNA4", TornadoDevices.hipDefaultCapabilities(95).isEmpty());
         assertTrue("CDNA2", TornadoDevices.hipDefaultCapabilities(90).isEmpty());
+        assertTrue("RDNA3.5", TornadoDevices.hipDefaultCapabilities(115).isEmpty());
+        assertTrue("RDNA2", TornadoDevices.hipDefaultCapabilities(103).isEmpty());
         assertTrue("unknown", TornadoDevices.hipDefaultCapabilities(-1).isEmpty());
-        assertFalse("RDNA3", TornadoDevices.hipDefaultsApply(110));
+        assertFalse("CDNA2", TornadoDevices.hipDefaultsApply(90));
         assertFalse("unknown", TornadoDevices.hipDefaultsApply(-1));
     }
 
