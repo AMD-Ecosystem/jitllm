@@ -177,11 +177,11 @@ public final class TornadoDevices {
      *       this capability regardless of speed.
      *   <li><b>tensor-core MMA</b> — CUDA from compute capability 8.0, and the AMD GPUs below.
      *   <li><b>AMD (HIP)</b> — by architecture: on RDNA4 (gfx12), CDNA3 (gfx940 to gfx942), CDNA4
-     *       (gfx950) and GPUs reporting HIP 11.0 (RDNA3: gfx1100, and gfx1101 and gfx1102, which
-     *       report the same version) the seven families of {@link #hipDefaultCapabilities}, which
-     *       pass the CPU-parity gates on the Radeon AI PRO R9700, the Instinct MI300X and MI355X
-     *       and the Radeon Pro W7800 (gfx1100); on other AMD GPUs none. {@code
-     *       -Djitllm.hip.capabilities} replaces the set.
+     *       (gfx950) and GPUs reporting HIP 11.0 (RDNA3: gfx1100, and gfx1101, gfx1102 and gfx1103,
+     *       which report the same version and were not tested) the seven families of {@link
+     *       #hipDefaultCapabilities}, which pass the CPU-parity gates on the Radeon AI PRO R9700,
+     *       the Instinct MI300X and MI355X and the Radeon Pro W7800 (gfx1100); on other AMD GPUs
+     *       none. {@code -Djitllm.hip.capabilities} replaces the set.
      *   <li><b>packed integer dot</b> — CUDA, where the {@code dp4a} path was measured <i>and</i>
      *       where the warp shuffle the packed kernels reduce with is correct. The instruction is
      *       lowered on the other backends as well and its Java body is correct everywhere, so that
@@ -288,7 +288,8 @@ public final class TornadoDevices {
 
     /**
      * The gfx version RDNA3 reports (HIP 11.0), where the HIP defaults were verified on a Radeon
-     * Pro W7800 (gfx1100). gfx1101 and gfx1102 report the same version and were not tested.
+     * Pro W7800 (gfx1100). gfx1101, gfx1102 and gfx1103 report the same version and were not
+     * tested.
      */
     static final int HIP_RDNA3 = 110;
 

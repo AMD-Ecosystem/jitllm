@@ -199,8 +199,8 @@ TornadoVM SDK built with it (`--hip --tornadovm-sdk`, see [Building from source]
 TornadoVM compiles its kernels with hipRTC, so `ROCM_PATH` must name a ROCm 7 install. On RDNA4 GPUs
 (gfx12, such as the Radeon AI PRO R9700), CDNA3 GPUs (gfx940 to gfx942, such as the Instinct MI300X),
 CDNA4 GPUs (gfx950, such as the Instinct MI355X) and GPUs reporting HIP 11.0 (RDNA3, measured on a
-Radeon Pro W7800, gfx1100; gfx1101 and gfx1102 report the same version and were not tested) the
-tensor-core, packed-integer and shuffle kernels, the FP16 KV cache and HIP graph replay are on by
+Radeon Pro W7800, gfx1100; gfx1101, gfx1102 and gfx1103 report the same version and were not
+tested) the tensor-core, packed-integer and shuffle kernels, the FP16 KV cache and HIP graph replay are on by
 default; `-Djitllm.hip.capabilities=a,b,...` replaces the kernel set (empty for none), `--fp32-kv-cache`
 keeps an FP32 cache and `--no-cuda-graphs` turns graph replay off. On
 other AMD GPUs the scalar kernels run and the KV cache is FP32 (`--fp32-kv-cache`), as on OpenCL on a
