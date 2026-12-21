@@ -235,7 +235,9 @@ public class TornadoDevicesTest {
      * The specific, narrow claim this capability is allowed to make: granted only where this
      * project measured it (Metal), never inferred from "not NVIDIA" or any other broad rule. A
      * device that is neither NVIDIA-class nor Metal (an OpenCL platform, say) must not pick up this
-     * capability by accident.
+     * capability by accident. The one other place it is measured is an AMD GPU the HIP defaults
+     * cover ({@link TornadoDevices#hipDefaultsApply}), which {@link
+     * #onlyVerifiedAmdArchitecturesGetTheHipDefaultGrants} checks.
      */
     @Test
     public void subgroupShuffle32IsNeverGrantedToADeviceThatIsNotMetal() {
@@ -243,9 +245,9 @@ public class TornadoDevicesTest {
         boolean isMetal =
                 "Apple Metal".equals(device.displayName())
                         || device.id().backend().toString().equals("metal");
-        if (!isMetal) {
+        if (!isMetal && !TornadoDevices.targetHipDefaultsApply()) {
             assertFalse(
-                    "SUBGROUP_SHUFFLE_32 is verified for Metal only",
+                    "SUBGROUP_SHUFFLE_32 is verified for Metal and the HIP defaults only",
                     device.capabilities().supports(DeviceCapability.SUBGROUP_SHUFFLE_32));
         }
     }
