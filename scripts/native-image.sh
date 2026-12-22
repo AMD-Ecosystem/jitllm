@@ -11,7 +11,7 @@
 #
 # Every TornadoVM backend makes its own FFM downcalls, and an image can only make the ones it was
 # built with: `trace` therefore merges into the file instead of replacing it. Run it once on each
-# backend the image must support (CUDA, OpenCL, Metal); delete the file first to start over.
+# backend the image must support (CUDA, HIP, OpenCL, Metal); delete the file first to start over.
 #
 # Usage:
 #   scripts/native-image.sh build  [-o <output>]     native image of org.beehive.jitllm.JitllmApp
@@ -125,7 +125,7 @@ def keep_type(e):
         return not all(ours(i) for i in t["proxy"])
     return True
 out = {"comment": "TornadoVM 8 and JDK entries for jitllm native images, recorded by scripts/native-image.sh trace "
-                  "on each backend (CUDA, OpenCL, Metal) and merged. "
+                  "on each backend (CUDA, HIP, OpenCL, Metal) and merged. "
                   "Belongs in TornadoVM's own jars once it ships native-image metadata."}
 types = {}
 for e in old.get("reflection", []) + [e for e in d.get("reflection", []) if keep_type(e)]:

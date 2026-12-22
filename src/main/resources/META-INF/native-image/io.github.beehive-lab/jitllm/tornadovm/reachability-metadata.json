@@ -1,5 +1,5 @@
 {
-  "comment": "TornadoVM 8 and JDK entries for jitllm native images, recorded by scripts/native-image.sh trace on each backend (CUDA, OpenCL, Metal) and merged. Belongs in TornadoVM's own jars once it ships native-image metadata.",
+  "comment": "TornadoVM 8 and JDK entries for jitllm native images, recorded by scripts/native-image.sh trace on each backend (CUDA, HIP, OpenCL, Metal) and merged. Belongs in TornadoVM's own jars once it ships native-image metadata.",
   "reflection": [
     {
       "type": "byte[]"
@@ -73,6 +73,18 @@
     },
     {
       "type": "java.lang.Integer"
+    },
+    {
+      "type": "java.lang.Long",
+      "jniAccessible": true,
+      "methods": [
+        {
+          "name": "<init>",
+          "parameterTypes": [
+            "long"
+          ]
+        }
+      ]
     },
     {
       "type": "java.lang.Math"
@@ -368,6 +380,9 @@
       "type": "uk.ac.manchester.tornado.api.types.vectors.Half2"
     },
     {
+      "type": "uk.ac.manchester.tornado.api.types.vectors.Half4"
+    },
+    {
       "type": "uk.ac.manchester.tornado.api.utils.QuantizationUtils"
     },
     {
@@ -404,6 +419,9 @@
       "type": "uk.ac.manchester.tornado.drivers.cuda.CUDATornadoDriverProvider"
     },
     {
+      "type": "uk.ac.manchester.tornado.drivers.hip.HIPTornadoDriverProvider"
+    },
+    {
       "type": "uk.ac.manchester.tornado.drivers.metal.MetalTornadoDriverProvider"
     },
     {
@@ -428,6 +446,15 @@
     },
     {
       "type": "uk.ac.manchester.tornado.nccl.provider.NcclLibraryProvider"
+    },
+    {
+      "type": "uk.ac.manchester.tornado.portable.PortableCudfProvider"
+    },
+    {
+      "type": "uk.ac.manchester.tornado.portable.parquet.GpuParquetProvider"
+    },
+    {
+      "type": "uk.ac.manchester.tornado.portable.parquet.HostParquetProvider"
     },
     {
       "type": "uk.ac.manchester.tornado.runtime.TornadoCoreRuntime",
@@ -1156,6 +1183,15 @@
         "parameterTypes": [
           "jlong",
           "jlong",
+          "void*",
+          "void*"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "jlong",
+          "jlong",
           "void*"
         ]
       },
@@ -1324,6 +1360,14 @@
         "parameterTypes": [
           "void*",
           "jlong",
+          "jint"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "void*",
+          "jlong",
           "jlong"
         ]
       },
@@ -1359,6 +1403,16 @@
           "jint",
           "void*",
           "void*"
+        ]
+      },
+      {
+        "returnType": "jint",
+        "parameterTypes": [
+          "void*",
+          "void*",
+          "jlong",
+          "jlong",
+          "jint"
         ]
       },
       {
