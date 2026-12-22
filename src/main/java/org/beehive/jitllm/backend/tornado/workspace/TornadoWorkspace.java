@@ -78,6 +78,12 @@ public final class TornadoWorkspace {
     /** The KDA decode arrays of a family that keeps them apart from its own; null otherwise. */
     public KdaDeviceArrays kda;
 
+    /** The {@code nemochonk} decode plan's own arrays; null for every other family. */
+    public NemochonkDeviceArrays nemochonk;
+
+    /** The {@code nemochonk} batched prefill's chunk-wide arrays; null without one. */
+    public NemochonkBatchArrays nemochonkBatch;
+
     /** The chunk-wide KDA arrays of such a family's batched prefill; null without one. */
     public KdaBatchArrays kdaBatch;
 
@@ -443,6 +449,33 @@ public final class TornadoWorkspace {
 
     /** {@code [position, 1]}: the single-token twin of {@link #batchStartPosHolder}. */
     public IntArray wrapQwen4TokenInfo;
+
+    /**
+     * Qwen4's block-sparse attention, only for a context longer than its indexer's top-k: the
+     * token's index query and raw key, per layer the raw keys of the open block and every complete
+     * block's key, the block scores, and the chosen positions as a block table with its position
+     * holder ({@code Qwen4ExpIndexerKernels}).
+     */
+    public FloatArray wrapIndexQuery;
+
+    public FloatArray wrapIndexKey;
+    public FloatArray wrapIndexRing;
+    public FloatArray wrapIndexBlockKeys;
+    public FloatArray wrapIndexScores;
+    public IntArray wrapIndexTable;
+    public IntArray wrapIndexSelected;
+
+    /**
+     * Their twins a chunk wide, and {@code [first position, rows, slot]} of the chunk's leading
+     * rows that still attend densely, staged with every chunk.
+     */
+    public FloatArray wrapIndexQueryBatch;
+
+    public FloatArray wrapIndexKeyBatch;
+    public FloatArray wrapIndexScoresBatch;
+    public IntArray wrapIndexTableBatch;
+    public IntArray wrapIndexSelectedBatch;
+    public IntArray wrapIndexDenseRows;
 
     public FloatArray wrapHcResidualBatch;
     public FloatArray wrapHcNormedBatch;

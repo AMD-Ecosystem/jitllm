@@ -373,6 +373,25 @@ aside a device default that would have run.
 
 ## Known limitations
 
+- **`nemochonk` (Mistral 5) is not compared against llama.cpp's logits.** Its host forward pass
+  matches a reference written from the equations to about 1e-6 on a five-block model with every
+  block kind, and the CUDA path matches the host on the real file, one token at a time
+  (`NemochonkCpuGpuParityAccelTest`, FP16 bounds) and with the prompt prefilled in chunks
+  (`NemochonkBatchedPrefillParityAccelTest`, a measured envelope for its FP16-operand GEMMs, the
+  rows bit-identical at chunk widths 7 and 32), every argmax equal; but no real file has been
+  compared against llama.cpp.
+- **`nemochonk` runs on CUDA only, on one device.** Its batched prefill needs tensor cores;
+  without them the prompt is fed one token at a time. There are no OpenCL or Metal layers, no
+  split across devices, and no sequential prefill/decode (`--with-prefill-decode` without a batch
+  size is refused).
+- **`nemochonk` runs with a context of at most 2048.** Beyond 2048 positions its
+  attention is sparse, chosen by an indexer that is not implemented; a longer context is refused
+  with `GPUL-MEM-002`. The multi-token-prediction block in the file is not loaded, and a router
+  bias in logit space (rather than score space) is refused with `GPUL-MOD-001`.
+- **`nemochonk`'s chat format writes the model-settings block before every user turn.** The
+  template writes it once, before the first; a format encodes one message at a time and cannot
+  tell them apart, so a single-turn prompt matches the template and a multi-turn one repeats the
+  block. The reasoning effort is the template's default, `high`.
 - **The memory preflight predicts per tensor, where a loader may decide per model.** Llama
   retains Q4_0 only when every per-layer projection is Q4_0 and materializes all of them
   otherwise, because a fused kernel reading two block layouts would read 18-byte blocks as
@@ -475,6 +494,19 @@ runs on the CUDA tensor cores only and is refused by name elsewhere, and `PREFIL
 unsupported, with its own diagnostic. The rest of its acceptance — teacher-forced CPU/GPU
 logit parity, reset and multi-turn behaviour, memory-preflight accuracy — is **unrun**, and
 Devstral is not claimed as verified. It blocks nothing.
+
+**Qwen4 (`qwen4exp`) on Metal.** Qwen4-35B-A3B IQ4_XS on an Apple M4 Pro (24 GiB), FP32 cache,
+greedy, experts staged, FP16 cache: all three modes answer the short prompt as the
+CPU reference does, word for word, and the 1941-token recall prompt as CUDA does, word for word
+("Maria's three cats are named Pip, Odo and Rook, and the train to Leeds leaves at 7:42").
+FP16 cache, prompt / decode tok/s: single-token 17.3 / 13.3, sequential 17.9 / 13.5, batched
+(chunks of 512) 63.8 / 8.3. llama.cpp 0bc838c7 with its default `--fit` placement keeps all
+41 layers on the GPU as no-copy mappings of the file (~16.4 GiB) and part of the experts of 7
+layers in system memory: prompt 190, decode 30.4 tok/s on the same prompt. With every layer on
+the GPU and no fit (`llama-bench -ngl 99`) it fails (`kIOGPUCommandBufferCallbackErrorOutOfMemory`). No
+CPU/Metal logits parity was run: the CPU reference and the Metal plan cannot hold the file
+together in 24 GiB. The grouped IQ4_XS SIMD-group GEMM is checked against the host decode in
+`Lfm2BatchKernelAccelTest.mixtureHalfTilesIQ4_XS`.
 
 **LFM2 MoE (`lfm2moe`).** LFM2-8B-A1B and LFM2.5-24B-A2B run on Metal and CUDA in all three
 modes and on OpenCL in the two single-token ones, with the FP16 key/value cache, their weights read
