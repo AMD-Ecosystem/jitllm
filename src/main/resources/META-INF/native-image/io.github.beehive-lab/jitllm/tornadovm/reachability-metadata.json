@@ -362,6 +362,455 @@
       "type": "uk.ac.manchester.tornado.api.math.TornadoMath"
     },
     {
+      "type": "uk.ac.manchester.tornado.api.options.CudaFlags",
+      "fields": [
+        {
+          "name": "CODE_CACHE"
+        },
+        {
+          "name": "CODE_CACHE_DIR"
+        },
+        {
+          "name": "COMPILER_FLAGS"
+        },
+        {
+          "name": "COMPILE_PROFILE"
+        },
+        {
+          "name": "COMPUTE_STREAMS"
+        },
+        {
+          "name": "DEVICE_RUNTIME_PATH"
+        },
+        {
+          "name": "GRAPH_ASYNC_LAUNCH"
+        },
+        {
+          "name": "HOST_PINNING"
+        },
+        {
+          "name": "HOST_PINNING_ALL"
+        },
+        {
+          "name": "MATHDX_HOME"
+        },
+        {
+          "name": "NVCC"
+        },
+        {
+          "name": "PENDING_LAUNCH_COUNT"
+        },
+        {
+          "name": "PRIORITY"
+        },
+        {
+          "name": "SCHEDULING"
+        },
+        {
+          "name": "STAGED_CHUNK_SIZE"
+        },
+        {
+          "name": "STAGED_FILL_THREADS"
+        },
+        {
+          "name": "STAGED_MIN_SIZE"
+        },
+        {
+          "name": "STAGED_RING_DEPTH"
+        },
+        {
+          "name": "STAGED_TRANSFERS"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.DebugFlags",
+      "fields": [
+        {
+          "name": "DEBUG"
+        },
+        {
+          "name": "DUMP_BYTECODES_DIR"
+        },
+        {
+          "name": "FULL_DEBUG"
+        },
+        {
+          "name": "FUZZ_GEN_DIR"
+        },
+        {
+          "name": "PRINT_BYTECODES"
+        },
+        {
+          "name": "PRINT_BYTECODES_COLOR"
+        },
+        {
+          "name": "PRINT_BYTECODES_STYLE"
+        },
+        {
+          "name": "PRINT_KERNEL"
+        },
+        {
+          "name": "PRINT_KERNEL_DIR"
+        },
+        {
+          "name": "THREAD_INFO"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.HipFlags",
+      "fields": [
+        {
+          "name": "CODE_CACHE"
+        },
+        {
+          "name": "CODE_CACHE_DIR"
+        },
+        {
+          "name": "COMPILER_FLAGS"
+        },
+        {
+          "name": "COMPILE_PROFILE"
+        },
+        {
+          "name": "COMPUTE_STREAMS"
+        },
+        {
+          "name": "GRAPH_ASYNC_LAUNCH"
+        },
+        {
+          "name": "HOST_PINNING"
+        },
+        {
+          "name": "HOST_PINNING_ALL"
+        },
+        {
+          "name": "PRIORITY"
+        },
+        {
+          "name": "SCHEDULING"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.LibraryFlags",
+      "fields": [
+        {
+          "name": "CUDF_GPU_TARGETS"
+        },
+        {
+          "name": "CUDF_LIBRARY"
+        },
+        {
+          "name": "CUDNN_DETERMINISTIC"
+        },
+        {
+          "name": "CUDNN_FP32_MATH"
+        },
+        {
+          "name": "CUVS_GPU_TARGETS"
+        },
+        {
+          "name": "CUVS_LIBRARY"
+        },
+        {
+          "name": "GPU_TARGET_CHECK"
+        },
+        {
+          "name": "HIPCOMP_LIBRARY"
+        },
+        {
+          "name": "MLX_ASYNC"
+        },
+        {
+          "name": "MLX_METALLIB"
+        },
+        {
+          "name": "NCCL_LIBRARY"
+        },
+        {
+          "name": "NCCL_SPIN_WAIT_MICROS"
+        },
+        {
+          "name": "PARQUET_DECODE_ALL"
+        },
+        {
+          "name": "PARQUET_GPU_VERBOSE"
+        },
+        {
+          "name": "PARQUET_PREFETCH"
+        },
+        {
+          "name": "PARQUET_PREFETCH_UPLOAD"
+        },
+        {
+          "name": "PARQUET_STAGE2"
+        },
+        {
+          "name": "PORTABLE_DENSE_GROUP_BY"
+        },
+        {
+          "name": "TIER"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.MetalFlags",
+      "fields": [
+        {
+          "name": "CODE_CACHE"
+        },
+        {
+          "name": "CODE_CACHE_DIR"
+        },
+        {
+          "name": "CODE_CACHE_DUMP"
+        },
+        {
+          "name": "COMPILER_FLAGS"
+        },
+        {
+          "name": "DISPATCH_BATCH"
+        },
+        {
+          "name": "DISPATCH_BATCH_SIZE"
+        },
+        {
+          "name": "DISPATCH_SPIN_WAIT"
+        },
+        {
+          "name": "FAST_MATH"
+        },
+        {
+          "name": "LOG_DIR"
+        },
+        {
+          "name": "PRIORITY"
+        },
+        {
+          "name": "PROFILING"
+        },
+        {
+          "name": "SOURCE_DIR"
+        },
+        {
+          "name": "SOURCE_DUMP"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.OpenCLFlags",
+      "fields": [
+        {
+          "name": "CODE_CACHE"
+        },
+        {
+          "name": "CODE_CACHE_DIR"
+        },
+        {
+          "name": "CODE_CACHE_DUMP"
+        },
+        {
+          "name": "COMPILER_FLAGS"
+        },
+        {
+          "name": "LOG_DIR"
+        },
+        {
+          "name": "PRIORITY"
+        },
+        {
+          "name": "PROFILING"
+        },
+        {
+          "name": "SOURCE_DIR"
+        },
+        {
+          "name": "SOURCE_DUMP"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.ProfilerFlags",
+      "fields": [
+        {
+          "name": "CHROME_EVENT_TRACER"
+        },
+        {
+          "name": "CHROME_EVENT_TRACER_FILE"
+        },
+        {
+          "name": "PROFILER"
+        },
+        {
+          "name": "PROFILER_DUMP_DIR"
+        },
+        {
+          "name": "PROFILER_LOG"
+        },
+        {
+          "name": "TIME_IN_NANOSECONDS"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.RuntimeFlags",
+      "fields": [
+        {
+          "name": "API_IMPLEMENTATION"
+        },
+        {
+          "name": "BACKEND_INDEX"
+        },
+        {
+          "name": "CONCURRENT_DEVICES"
+        },
+        {
+          "name": "DEALLOCATE_BUFFERS"
+        },
+        {
+          "name": "DEVICE_INDEX"
+        },
+        {
+          "name": "DEVICE_MEMORY"
+        },
+        {
+          "name": "ENABLED_BACKENDS"
+        },
+        {
+          "name": "HOME"
+        },
+        {
+          "name": "MAX_BYTECODE_SIZE"
+        },
+        {
+          "name": "OPTIONS_ALLOW"
+        },
+        {
+          "name": "OPTIONS_FILE"
+        },
+        {
+          "name": "OUT_OF_ORDER_EXECUTION"
+        },
+        {
+          "name": "RECOVER_BAILOUT"
+        },
+        {
+          "name": "REUSE_DEVICE_BUFFERS"
+        },
+        {
+          "name": "RUNTIME_IMPLEMENTATION"
+        },
+        {
+          "name": "SETTINGS_IMPLEMENTATION"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.TaskFlags",
+      "fields": [
+        {
+          "name": "BLOCK_SCHEDULER"
+        },
+        {
+          "name": "COARSENESS"
+        },
+        {
+          "name": "DEVICE"
+        },
+        {
+          "name": "GLOBAL_WORK_SIZE"
+        },
+        {
+          "name": "LOCAL_WORK_SIZE"
+        },
+        {
+          "name": "OPENCL_GPU_BLOCK_2D_X"
+        },
+        {
+          "name": "OPENCL_GPU_BLOCK_2D_Y"
+        },
+        {
+          "name": "OPENCL_GPU_BLOCK_X"
+        }
+      ]
+    },
+    {
+      "type": "uk.ac.manchester.tornado.api.options.TcFlags",
+      "fields": [
+        {
+          "name": "BOUNDS_CHECK"
+        },
+        {
+          "name": "COMPILE_TIMES"
+        },
+        {
+          "name": "DIVERGENCE"
+        },
+        {
+          "name": "DUMP"
+        },
+        {
+          "name": "DUMP_DIR"
+        },
+        {
+          "name": "DYNAMIC_SHAPES"
+        },
+        {
+          "name": "ENABLE_FMA"
+        },
+        {
+          "name": "FRAGMENT_PORTABLE"
+        },
+        {
+          "name": "JAVA_MATH"
+        },
+        {
+          "name": "MATH_OPTIMIZATIONS"
+        },
+        {
+          "name": "MEMOIZE"
+        },
+        {
+          "name": "NATIVE_HALF"
+        },
+        {
+          "name": "ONLY"
+        },
+        {
+          "name": "PARTIAL_UNROLL"
+        },
+        {
+          "name": "REPORT"
+        },
+        {
+          "name": "SIGNED_OVERFLOW_UNDEFINED"
+        },
+        {
+          "name": "STATS"
+        },
+        {
+          "name": "TILE_HINTS"
+        },
+        {
+          "name": "TILE_RANGE_LOOPS"
+        },
+        {
+          "name": "TILE_UNROLL_K_LOOP"
+        },
+        {
+          "name": "VARYING_SCALARS"
+        },
+        {
+          "name": "VERBOSE"
+        },
+        {
+          "name": "VERIFY"
+        }
+      ]
+    },
+    {
       "type": "uk.ac.manchester.tornado.api.types.HalfFloat"
     },
     {
